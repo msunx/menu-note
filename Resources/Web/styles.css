@@ -251,6 +251,12 @@ button {
     color: var(--warning);
 }
 
+#window-mode-button[aria-pressed="false"] .collapse-symbol,
+#window-mode-button[aria-pressed="true"] .expand-symbol {
+    display: none;
+}
+
+#window-mode-button[aria-pressed="true"],
 .finder-button[aria-pressed="true"] {
     background: color-mix(in srgb, var(--accent) 13%, transparent);
     color: var(--accent);
@@ -757,6 +763,19 @@ button:focus-visible,
 input:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
     outline-offset: 2px;
+}
+
+@media (min-width: 600px) {
+    .editor {
+        padding: 64px max(32px, calc((100% - 920px) / 2)) 84px;
+        font-size: 16px;
+    }
+
+    .toolbar,
+    .link-popover {
+        max-width: 360px;
+        margin-inline: auto;
+    }
 }
 
 @media (hover: hover) and (pointer: fine) {

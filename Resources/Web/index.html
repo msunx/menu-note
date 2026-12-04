@@ -12,6 +12,18 @@
         <header class="editor-meta">
             <span id="save-status" aria-live="polite"><i></i><span id="save-status-text">已保存</span></span>
             <div class="window-actions">
+                <button class="meta-button" id="window-mode-button" type="button" aria-label="大窗口模式" aria-pressed="false" title="展开为居中大窗口">
+                    <svg viewBox="0 0 20 20" aria-hidden="true">
+                        <path class="expand-symbol" d="M10.8 4h5.2v5.2M16 4l-5 5M9.2 16H4v-5.2M4 16l5-5"></path>
+                        <path class="collapse-symbol" d="M16 9h-5V4m0 5 5-5M4 11h5v5m0-5-5 5"></path>
+                    </svg>
+                </button>
+                <button class="meta-button" id="shortcut-button" type="button" aria-label="设置全局快捷键" title="设置全局快捷键">
+                    <svg viewBox="0 0 20 20" aria-hidden="true">
+                        <rect x="1.8" y="4.6" width="16.4" height="10.8" rx="2.3"></rect>
+                        <path d="M5.2 8h.4m2.7 0h.4m2.7 0h.4m2.7 0h.4M5.2 11.7h.4m2.2 0h4.4m2.3 0h.4"></path>
+                    </svg>
+                </button>
                 <button class="meta-button" id="theme-button" type="button" aria-label="切换为浅色模式" title="切换外观">
                     <svg class="appearance-symbol" viewBox="0 0 20 20" aria-hidden="true">
                         <circle cx="10" cy="10" r="6.7"></circle>

@@ -5,6 +5,7 @@ static NSString * const MNBlocksDefaultsKey = @"MenuNoteBlocks";
 static NSString * const MNMarkdownDefaultsKey = @"MenuNoteMarkdown";
 static NSString * const MNRichTextDefaultsKey = @"MenuNoteRichTextHTML";
 static NSString * const MNThemeDefaultsKey = @"MenuNoteTheme";
+static NSString * const MNExpandedDefaultsKey = @"MenuNoteExpandedWindow";
 
 static NSString *MNEscapeHTML(NSString *value) {
     NSString *escaped = [value stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"];
@@ -44,6 +45,7 @@ static NSString *MNInlineRichHTML(NSString *value) {
     self = [super initWithNibName:nil bundle:nil];
     if (self) {
         _previewContent = previewContent;
+        _expanded = !previewContent && [NSUserDefaults.standardUserDefaults boolForKey:MNExpandedDefaultsKey];
         NSString *savedTheme = [NSUserDefaults.standardUserDefaults stringForKey:MNThemeDefaultsKey];
         if ([savedTheme isEqualToString:@"light"] || [savedTheme isEqualToString:@"dark"]) {
             _currentTheme = savedTheme;
@@ -64,9 +66,11 @@ static NSString *MNInlineRichHTML(NSString *value) {
     [contentController addScriptMessageHandler:self name:@"menuNoteTheme"];
     [contentController addScriptMessageHandler:self name:@"menuNoteAwake"];
     [contentController addScriptMessageHandler:self name:@"menuNoteFinder"];
+    [contentController addScriptMessageHandler:self name:@"menuNoteWindowMode"];
+    if (self.shortcutSettingsHandler) [contentController addScriptMessageHandler:self name:@"menuNoteShortcutSettings"];
     [contentController addScriptMessageHandler:self name:@"menuNoteQuit"];
 
-    NSDictionary *initialState = @{ @"html": [self initialRichTextHTML] };
+    NSDictionary *initialState = @{ @"html": [self initialRichTextHTML], @"expanded": @(self.expanded) };
     NSString *stateJSON = [self JSONStringForObject:initialState fallback:@"{\"html\":\"\"}"];
     NSString *themeJSON = [self JSONStringForObject:self.currentTheme fallback:@"\"light\""];
     NSString *bootstrap = [NSString stringWithFormat:@"window.__MENU_NOTE_INITIAL__ = %@; window.__MENU_NOTE_THEME__ = %@; window.__MENU_NOTE_AWAKE__ = %@; window.__MENU_NOTE_FINDER_ENABLED__ = %@;",
@@ -102,7 +106,6 @@ static NSString *MNInlineRichHTML(NSString *value) {
     ]];
 
     self.view = glassView;
-    self.preferredContentSize = NSMakeSize(380, 480);
 
     NSURL *webDirectory = [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"Web" isDirectory:YES];
     NSURL *indexURL = [webDirectory URLByAppendingPathComponent:@"index.html"];
@@ -235,7 +238,22 @@ static NSString *MNInlineRichHTML(NSString *value) {
         self.finderExtensionHandler();
         return;
     }
+    if ([message.name isEqualToString:@"menuNoteWindowMode"] && [message.body isKindOfClass:NSNumber.class] && self.windowModeHandler) {
+        self.windowModeHandler([message.body boolValue]);
+        return;
+    }
+    if ([message.name isEqualToString:@"menuNoteShortcutSettings"] && self.shortcutSettingsHandler) {
+        self.shortcutSettingsHandler();
+        return;
+    }
     if ([message.name isEqualToString:@"menuNoteQuit"] && self.quitHandler) self.quitHandler();
+}
+
+- (void)setExpanded:(BOOL)expanded {
+    _expanded = expanded;
+    if (!self.previewContent) [NSUserDefaults.standardUserDefaults setBool:expanded forKey:MNExpandedDefaultsKey];
+    NSString *script = [NSString stringWithFormat:@"window.__MENU_NOTE_SET_EXPANDED__?.(%@);", expanded ? @"true" : @"false"];
+    [self.webView evaluateJavaScript:script completionHandler:nil];
 }
 
 - (void)setAwakeEnabled:(BOOL)enabled {

@@ -8,6 +8,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, copy, nullable) void (^themeHandler)(NSString *theme);
 @property(nonatomic, copy, nullable) void (^awakeHandler)(BOOL enabled);
 @property(nonatomic, copy, nullable) void (^finderExtensionHandler)(void);
+@property(nonatomic, copy, nullable) void (^windowModeHandler)(BOOL expanded);
+@property(nonatomic, copy, nullable) void (^shortcutSettingsHandler)(void);
+@property(nonatomic) BOOL expanded;
 @property(nonatomic, copy, readonly) NSString *currentTheme;
 
 - (instancetype)initWithPreviewContent:(BOOL)previewContent;

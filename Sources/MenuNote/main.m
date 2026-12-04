@@ -1,6 +1,7 @@
 #import <Cocoa/Cocoa.h>
 #import <FinderSync/FinderSync.h>
 #import "MNNoteController.h"
+#import "MNGlobalShortcut.h"
 
 static CGFloat const MNPopoverWidth = 380.0;
 static CGFloat const MNPopoverHeight = 480.0;
@@ -53,11 +54,13 @@ static NSImage *MNMenuBarIcon(NSColor *strokeColor, BOOL template) {
     return image;
 }
 
-@interface MNAppDelegate : NSObject <NSApplicationDelegate, NSPopoverDelegate>
+@interface MNAppDelegate : NSObject <NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate>
 @property(nonatomic, strong) NSStatusItem *statusItem;
 @property(nonatomic, strong) NSPopover *popover;
 @property(nonatomic, strong) MNNoteController *noteController;
-@property(nonatomic, strong, nullable) NSWindow *previewWindow;
+@property(nonatomic, strong, nullable) NSWindow *editorWindow;
+@property(nonatomic, strong) MNGlobalShortcut *globalShortcut;
+@property(nonatomic, strong, nullable) id outsideClickMonitor;
 @property(nonatomic, strong, nullable) NSTask *caffeinateTask;
 @property(nonatomic) BOOL previewMode;
 @end
@@ -75,15 +78,24 @@ static NSImage *MNMenuBarIcon(NSColor *strokeColor, BOOL template) {
     self.noteController.themeHandler = ^(NSString *theme) { [weakSelf applyTheme:theme]; };
     self.noteController.awakeHandler = ^(BOOL enabled) { [weakSelf setAwakeEnabled:enabled]; };
     self.noteController.finderExtensionHandler = ^{ [FIFinderSyncController showExtensionManagementInterface]; };
+    self.noteController.windowModeHandler = ^(BOOL expanded) { [weakSelf switchToExpanded:expanded]; };
     [self.noteController setFinderExtensionEnabled:FIFinderSyncController.extensionEnabled];
     [self applyTheme:self.noteController.currentTheme];
 
     if (self.previewMode) {
-        [self showPreviewWindow];
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+        [self showEditorWindowOnScreen:NSScreen.mainScreen];
         return;
     }
 
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    self.globalShortcut = [[MNGlobalShortcut alloc] initWithToggleHandler:^{ [weakSelf toggleNote:nil]; }];
+    self.noteController.shortcutSettingsHandler = ^{
+        if (NSApp.modalWindow) return;
+        [NSApp activate];
+        [weakSelf.globalShortcut showSettings];
+        if (NSApp.active) [weakSelf openNote];
+    };
     [self configureMenuBar];
     [self configurePopover];
 }
@@ -129,7 +141,7 @@ static NSImage *MNMenuBarIcon(NSColor *strokeColor, BOOL template) {
     self.statusItem = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     NSStatusBarButton *button = self.statusItem.button;
     button.target = self;
-    button.action = @selector(togglePopover:);
+    button.action = @selector(toggleNote:);
     [self updateMenuBarAwakeState:NO];
 }
 
@@ -137,17 +149,42 @@ static NSImage *MNMenuBarIcon(NSColor *strokeColor, BOOL template) {
     self.popover = [NSPopover new];
     self.popover.behavior = NSPopoverBehaviorTransient;
     self.popover.animates = !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
-    self.popover.contentViewController = self.noteController;
-    self.popover.contentSize = NSMakeSize(MNPopoverWidth, MNPopoverHeight);
     self.popover.delegate = self;
 }
 
-- (void)togglePopover:(id)sender {
+- (void)toggleNote:(id)sender {
     (void)sender;
-    if (self.popover.shown) {
+    if (self.editorWindow.visible) {
+        [self.editorWindow orderOut:nil];
+    } else if (self.popover.shown) {
         [self.popover performClose:nil];
-        return;
+    } else {
+        [self openNote];
     }
+}
+
+- (void)openNote {
+    if (self.noteController.expanded) {
+        if (self.editorWindow.isKeyWindow) return;
+        NSScreen *screen = self.statusItem.button.window.screen ?: NSScreen.mainScreen;
+        for (NSScreen *candidate in NSScreen.screens) {
+            if (NSMouseInRect(NSEvent.mouseLocation, candidate.frame, NO)) {
+                screen = candidate;
+                break;
+            }
+        }
+        [self showEditorWindowOnScreen:screen];
+    } else {
+        [NSApp activate];
+        if (!self.popover.shown) [self showPopover];
+        else [self.noteController.view.window makeKeyWindow];
+    }
+}
+
+- (void)showPopover {
+    [self.noteController.view setFrameSize:NSMakeSize(MNPopoverWidth, MNPopoverHeight)];
+    self.popover.contentViewController = self.noteController;
+    self.popover.contentSize = NSMakeSize(MNPopoverWidth, MNPopoverHeight);
     NSStatusBarButton *button = self.statusItem.button;
     [self.popover showRelativeToRect:button.bounds ofView:button preferredEdge:NSRectEdgeMinY];
 }
@@ -160,18 +197,79 @@ static NSImage *MNMenuBarIcon(NSColor *strokeColor, BOOL template) {
     [popoverWindow makeKeyWindow];
 }
 
-- (void)showPreviewWindow {
-    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
-    self.previewWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, MNPopoverWidth, MNPopoverHeight)
-                                                      styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable
-                                                        backing:NSBackingStoreBuffered
-                                                          defer:NO];
-    self.previewWindow.title = @"Menu Note · 界面预览";
-    self.previewWindow.contentViewController = self.noteController;
-    self.previewWindow.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
-    [self.previewWindow center];
-    [self.previewWindow orderFrontRegardless];
-    [NSApp activateIgnoringOtherApps:YES];
+- (void)switchToExpanded:(BOOL)expanded {
+    if (self.noteController.expanded == expanded) return;
+    NSScreen *screen = self.noteController.view.window.screen ?: NSScreen.mainScreen;
+    self.noteController.expanded = expanded;
+    if (self.previewMode) {
+        [self showEditorWindowOnScreen:screen];
+    } else if (expanded) {
+        BOOL animates = self.popover.animates;
+        self.popover.animates = NO;
+        [self.popover close];
+        self.popover.contentViewController = nil;
+        self.popover.animates = animates;
+        [self showEditorWindowOnScreen:screen];
+    } else {
+        [self.editorWindow orderOut:nil];
+        self.editorWindow.contentViewController = nil;
+        [self showPopover];
+    }
+}
+
+- (void)showEditorWindowOnScreen:(NSScreen *)screen {
+    BOOL expanded = self.noteController.expanded;
+    NSSize size = expanded ? NSMakeSize(1120, 800) : NSMakeSize(MNPopoverWidth, MNPopoverHeight);
+    NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable;
+    if (expanded) style |= NSWindowStyleMaskFullSizeContentView;
+    if (self.previewMode) style |= NSWindowStyleMaskMiniaturizable;
+    NSWindow *window = self.editorWindow;
+    if (!window) {
+        window = [[NSWindow alloc] initWithContentRect:(NSRect){NSZeroPoint, size} styleMask:style backing:NSBackingStoreBuffered defer:NO];
+        window.releasedWhenClosed = NO;
+        if (!self.previewMode) window.delegate = self;
+        window.title = self.previewMode ? @"Menu Note · 界面预览" : @"Menu Note";
+        window.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace | NSWindowCollectionBehaviorFullScreenAuxiliary;
+        window.contentMinSize = NSMakeSize(MNPopoverWidth, 300);
+        self.editorWindow = window;
+    } else if (self.previewMode) {
+        window.styleMask = style;
+    } else {
+        size = [window contentRectForFrameRect:window.frame].size;
+    }
+    window.titleVisibility = expanded ? NSWindowTitleHidden : NSWindowTitleVisible;
+    window.titlebarAppearsTransparent = expanded;
+    window.titlebarSeparatorStyle = expanded ? NSTitlebarSeparatorStyleNone : NSTitlebarSeparatorStyleAutomatic;
+    [window standardWindowButton:NSWindowCloseButton].hidden = expanded;
+    [window standardWindowButton:NSWindowMiniaturizeButton].hidden = expanded;
+    [window standardWindowButton:NSWindowZoomButton].hidden = expanded;
+    NSRect visible = expanded ? NSInsetRect(screen.visibleFrame, 16, 16) : screen.visibleFrame;
+    NSRect frame = [window frameRectForContentRect:(NSRect){NSZeroPoint, size}];
+    frame.size.width = MIN(NSWidth(frame), NSWidth(visible));
+    frame.size.height = MIN(NSHeight(frame), NSHeight(visible));
+    frame.origin = NSMakePoint(round(NSMidX(visible) - NSWidth(frame) / 2), round(NSMidY(visible) - NSHeight(frame) / 2));
+    [self.noteController.view setFrameSize:[window contentRectForFrameRect:frame].size];
+    if (window.contentViewController != self.noteController) window.contentViewController = self.noteController;
+    [window setFrame:frame display:YES];
+    [NSApp activate];
+    [window makeKeyAndOrderFront:nil];
+}
+
+- (void)windowDidBecomeKey:(NSNotification *)notification {
+    NSWindow *window = notification.object;
+    if (self.outsideClickMonitor) return;
+    NSEventMask clicks = NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown | NSEventMaskOtherMouseDown;
+    self.outsideClickMonitor = [NSEvent addGlobalMonitorForEventsMatchingMask:clicks handler:^(NSEvent *event) {
+        (void)event;
+        if (!NSMouseInRect(NSEvent.mouseLocation, window.frame, NO)) [window orderOut:nil];
+    }];
+}
+
+- (void)windowDidResignKey:(NSNotification *)notification {
+    if (self.outsideClickMonitor) [NSEvent removeMonitor:self.outsideClickMonitor];
+    self.outsideClickMonitor = nil;
+    NSWindow *window = notification.object;
+    if (window.visible) [window orderOut:nil];
 }
 
 - (void)applyTheme:(NSString *)theme {

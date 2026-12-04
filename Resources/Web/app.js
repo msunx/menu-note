@@ -4,6 +4,7 @@
     const editor = document.querySelector('#editor');
     const saveStatus = document.querySelector('#save-status');
     const saveStatusText = document.querySelector('#save-status-text');
+    const windowModeButton = document.querySelector('#window-mode-button');
     const themeButton = document.querySelector('#theme-button');
     const awakeButton = document.querySelector('#awake-button');
     const finderButton = document.querySelector('#finder-button');
@@ -34,6 +35,7 @@
     editor.innerHTML = typeof initial.html === 'string' ? initial.html : '';
     normalizeColorSpans();
     prepareTodoRows();
+    setExpanded(initial.expanded === true);
     setTheme(window.__MENU_NOTE_THEME__ === 'light' ? 'light' : 'dark', false);
     setAwakeEnabled(window.__MENU_NOTE_AWAKE__ === true);
     setFinderExtensionEnabled(window.__MENU_NOTE_FINDER_ENABLED__ === true);
@@ -59,6 +61,11 @@
     editor.addEventListener('click', handleEditorClick);
     document.addEventListener('selectionchange', updateToolbarState);
 
+    windowModeButton.addEventListener('mousedown', (event) => event.preventDefault());
+    windowModeButton.addEventListener('click', () => bridge?.menuNoteWindowMode?.postMessage(windowModeButton.getAttribute('aria-pressed') !== 'true'));
+    const shortcutButton = document.querySelector('#shortcut-button');
+    if (bridge?.menuNoteShortcutSettings) shortcutButton.addEventListener('click', () => bridge.menuNoteShortcutSettings.postMessage(true));
+    else shortcutButton.remove();
     themeButton.addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true));
     awakeButton.addEventListener('click', () => {
         const enabled = awakeButton.getAttribute('aria-pressed') !== 'true';
@@ -469,6 +476,11 @@
         popoverCloseTimers.set(popover, timer);
     }
 
+    function setExpanded(expanded) {
+        windowModeButton.setAttribute('aria-pressed', String(expanded));
+        windowModeButton.title = expanded ? '收起为小窗口' : '展开为居中大窗口';
+    }
+
     function setAwakeEnabled(enabled) {
         const isEnabled = Boolean(enabled);
         awakeButton.setAttribute('aria-pressed', String(isEnabled));
@@ -483,6 +495,7 @@
         finderButton.title = isEnabled ? 'Finder 右键菜单已启用' : '启用 Finder 右键菜单';
     }
 
+    window.__MENU_NOTE_SET_EXPANDED__ = setExpanded;
     window.__MENU_NOTE_SET_AWAKE__ = setAwakeEnabled;
     window.__MENU_NOTE_SET_FINDER_ENABLED__ = setFinderExtensionEnabled;
 

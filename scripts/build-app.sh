@@ -47,6 +47,7 @@ fi
     -I "$PROJECT_DIR/Sources/MenuNote" \
     "$PROJECT_DIR"/Sources/MenuNote/*.m \
     -framework Cocoa \
+    -framework Carbon \
     -framework FinderSync \
     -framework WebKit \
     -o "$MACOS_PATH/MenuNote"
