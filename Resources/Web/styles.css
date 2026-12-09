@@ -145,6 +145,15 @@ button {
     z-index: 1;
 }
 
+.editor-card [hidden] {
+    display: none !important;
+}
+
+.editor-card > .note-pane {
+    position: absolute;
+    inset: 0;
+}
+
 .editor-meta {
     position: absolute;
     z-index: 5;
@@ -798,13 +807,14 @@ input:focus-visible {
     .meta-button,
     .toolbar button,
     .todo-check,
-    .floating-popover,
     .color-popover button,
     .link-popover input,
     .link-popover button {
-        transition-duration: .001ms;
+        transition-property: color, background-color, opacity;
+        transform: none;
     }
 
+    .floating-popover { transition: opacity 140ms ease-out; }
     .floating-popover,
     .link-popover[data-open="true"] {
         transform: none;

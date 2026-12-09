@@ -75,6 +75,7 @@ static NSImage *MNMenuBarIcon(NSColor *strokeColor, BOOL template) {
     self.noteController = [[MNNoteController alloc] initWithPreviewContent:self.previewMode];
     __weak typeof(self) weakSelf = self;
     self.noteController.quitHandler = ^{ [NSApp terminate:nil]; };
+    self.noteController.dismissHandler = ^{ [weakSelf dismissNote]; };
     self.noteController.themeHandler = ^(NSString *theme) { [weakSelf applyTheme:theme]; };
     self.noteController.awakeHandler = ^(BOOL enabled) { [weakSelf setAwakeEnabled:enabled]; };
     self.noteController.finderExtensionHandler = ^{ [FIFinderSyncController showExtensionManagementInterface]; };
@@ -154,12 +155,17 @@ static NSImage *MNMenuBarIcon(NSColor *strokeColor, BOOL template) {
 
 - (void)toggleNote:(id)sender {
     (void)sender;
-    if (self.editorWindow.visible) {
+    if (self.editorWindow.visible || self.popover.shown) [self dismissNote];
+    else [self openNote];
+}
+
+- (void)dismissNote {
+    if (self.previewMode) {
+        [self.editorWindow performClose:nil];
+    } else if (self.editorWindow.visible) {
         [self.editorWindow orderOut:nil];
     } else if (self.popover.shown) {
         [self.popover performClose:nil];
-    } else {
-        [self openNote];
     }
 }
 

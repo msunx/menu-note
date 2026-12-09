@@ -6,6 +6,54 @@ static NSString * const MNMarkdownDefaultsKey = @"MenuNoteMarkdown";
 static NSString * const MNRichTextDefaultsKey = @"MenuNoteRichTextHTML";
 static NSString * const MNThemeDefaultsKey = @"MenuNoteTheme";
 static NSString * const MNExpandedDefaultsKey = @"MenuNoteExpandedWindow";
+static NSString * const MNBoardDefaultsKey = @"MenuNoteBoard";
+static NSString * const MNPageDefaultsKey = @"MenuNotePage";
+
+static BOOL MNIsBoardState(id state) {
+    return [@"todo" isEqual:state] || [@"doing" isEqual:state] || [@"done" isEqual:state];
+}
+
+static NSDictionary *MNBoardEntry(id object, BOOL needsID) {
+    if (![object isKindOfClass:NSDictionary.class]) return nil;
+    NSString *title = object[@"title"], *state = object[@"state"];
+    NSString *priority = object[@"priority"] ?: @"medium";
+    if (![title isKindOfClass:NSString.class] || (![@"low" isEqual:priority] && ![@"medium" isEqual:priority] && ![@"high" isEqual:priority])) return nil;
+    NSString *taskDescription = object[@"description"];
+    if (![taskDescription isKindOfClass:NSString.class]) taskDescription = [object[@"note"] isKindOfClass:NSString.class] ? object[@"note"] : @"";
+    if (!needsID) return @{ @"title": title, @"priority": priority, @"description": taskDescription };
+
+    NSString *identifier = object[@"id"];
+    NSCharacterSet *whitespace = NSCharacterSet.whitespaceAndNewlineCharacterSet;
+    if (!MNIsBoardState(state) || ![identifier isKindOfClass:NSString.class]) return nil;
+    if (![identifier stringByTrimmingCharactersInSet:whitespace].length || ![title stringByTrimmingCharactersInSet:whitespace].length) return nil;
+    return @{ @"id": identifier, @"title": title, @"state": state, @"priority": priority, @"description": taskDescription };
+}
+
+static NSDictionary *MNBoardSnapshot(id object) {
+    if (![object isKindOfClass:NSDictionary.class] || ![object[@"tasks"] isKindOfClass:NSArray.class]) return nil;
+    NSMutableArray *tasks = [NSMutableArray array];
+    NSMutableSet *identifiers = [NSMutableSet set];
+    for (id entry in object[@"tasks"]) {
+        NSDictionary *task = MNBoardEntry(entry, YES);
+        if (!task || [identifiers containsObject:task[@"id"]]) return nil;
+        [tasks addObject:task];
+        [identifiers addObject:task[@"id"]];
+    }
+
+    NSMutableDictionary *snapshot = [@{ @"tasks": tasks } mutableCopy];
+    id draft = object[@"draft"];
+    if (draft && draft != NSNull.null) {
+        NSDictionary *entry = MNBoardEntry(draft, NO);
+        if (!entry) return nil;
+        snapshot[@"draft"] = entry;
+    }
+    id filter = object[@"filter"];
+    if (filter) {
+        if (!MNIsBoardState(filter)) return nil;
+        snapshot[@"filter"] = filter;
+    }
+    return snapshot;
+}
 
 static NSString *MNEscapeHTML(NSString *value) {
     NSString *escaped = [value stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"];
@@ -63,16 +111,20 @@ static NSString *MNInlineRichHTML(NSString *value) {
 
     WKUserContentController *contentController = [WKUserContentController new];
     [contentController addScriptMessageHandler:self name:@"menuNoteSave"];
+    [contentController addScriptMessageHandler:self name:@"menuNoteBoardSave"];
+    [contentController addScriptMessageHandler:self name:@"menuNotePage"];
     [contentController addScriptMessageHandler:self name:@"menuNoteTheme"];
     [contentController addScriptMessageHandler:self name:@"menuNoteAwake"];
     [contentController addScriptMessageHandler:self name:@"menuNoteFinder"];
     [contentController addScriptMessageHandler:self name:@"menuNoteWindowMode"];
+    [contentController addScriptMessageHandler:self name:@"menuNoteDismiss"];
     if (self.shortcutSettingsHandler) [contentController addScriptMessageHandler:self name:@"menuNoteShortcutSettings"];
     [contentController addScriptMessageHandler:self name:@"menuNoteQuit"];
 
-    NSDictionary *initialState = @{ @"html": [self initialRichTextHTML], @"expanded": @(self.expanded) };
+    NSString *page = !self.previewContent && [@"board" isEqual:[NSUserDefaults.standardUserDefaults objectForKey:MNPageDefaultsKey]] ? @"board" : @"note";
+    NSDictionary *initialState = @{ @"html": [self initialRichTextHTML], @"expanded": @(self.expanded), @"board": [self initialBoard], @"page": page };
     NSString *stateJSON = [self JSONStringForObject:initialState fallback:@"{\"html\":\"\"}"];
-    NSString *themeJSON = [self JSONStringForObject:self.currentTheme fallback:@"\"light\""];
+    NSString *themeJSON = [self.currentTheme isEqualToString:@"light"] ? @"\"light\"" : @"\"dark\"";
     NSString *bootstrap = [NSString stringWithFormat:@"window.__MENU_NOTE_INITIAL__ = %@; window.__MENU_NOTE_THEME__ = %@; window.__MENU_NOTE_AWAKE__ = %@; window.__MENU_NOTE_FINDER_ENABLED__ = %@;",
         stateJSON,
         themeJSON,
@@ -110,6 +162,17 @@ static NSString *MNInlineRichHTML(NSString *value) {
     NSURL *webDirectory = [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"Web" isDirectory:YES];
     NSURL *indexURL = [webDirectory URLByAppendingPathComponent:@"index.html"];
     [self.webView loadFileURL:indexURL allowingReadAccessToURL:webDirectory];
+}
+
+- (NSDictionary *)initialBoard {
+    if (self.previewContent) {
+        return @{ @"tasks": @[
+            @{ @"id": @"preview-todo", @"title": @"整理访谈提纲", @"state": @"todo", @"priority": @"high", @"description": @"补上上次遗漏的两个问题。" },
+            @{ @"id": @"preview-doing", @"title": @"细化便笺工具栏", @"state": @"doing", @"priority": @"medium", @"description": @"核对小窗的常用操作和键盘快捷键。" },
+            @{ @"id": @"preview-done", @"title": @"归档上周的草图", @"state": @"done", @"priority": @"low", @"description": @"" }
+        ] };
+    }
+    return MNBoardSnapshot([NSUserDefaults.standardUserDefaults objectForKey:MNBoardDefaultsKey]) ?: @{ @"tasks": @[] };
 }
 
 - (NSString *)initialRichTextHTML {
@@ -220,6 +283,22 @@ static NSString *MNInlineRichHTML(NSString *value) {
     (void)userContentController;
     if ([message.name isEqualToString:@"menuNoteSave"]) {
         [self saveMessageBody:message.body];
+        return;
+    }
+    if ([message.name isEqualToString:@"menuNoteBoardSave"]) {
+        if (self.previewContent || !message.frameInfo.mainFrame) return;
+        NSDictionary *snapshot = MNBoardSnapshot(message.body);
+        if (snapshot) [NSUserDefaults.standardUserDefaults setObject:snapshot forKey:MNBoardDefaultsKey];
+        return;
+    }
+    if ([message.name isEqualToString:@"menuNotePage"]) {
+        if (!self.previewContent && message.frameInfo.mainFrame && ([@"note" isEqual:message.body] || [@"board" isEqual:message.body])) {
+            [NSUserDefaults.standardUserDefaults setObject:message.body forKey:MNPageDefaultsKey];
+        }
+        return;
+    }
+    if ([message.name isEqualToString:@"menuNoteDismiss"]) {
+        if (message.frameInfo.mainFrame && self.dismissHandler) self.dismissHandler();
         return;
     }
     if ([message.name isEqualToString:@"menuNoteTheme"] && [message.body isKindOfClass:NSString.class]) {

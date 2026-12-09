@@ -5,6 +5,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface MNNoteController : NSViewController
 
 @property(nonatomic, copy, nullable) void (^quitHandler)(void);
+@property(nonatomic, copy, nullable) void (^dismissHandler)(void);
 @property(nonatomic, copy, nullable) void (^themeHandler)(NSString *theme);
 @property(nonatomic, copy, nullable) void (^awakeHandler)(BOOL enabled);
 @property(nonatomic, copy, nullable) void (^finderExtensionHandler)(void);

@@ -1,0 +1,2330 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu Note · 待办看板原型</title>
+<style>:root {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    color: #252938;
+    background: #e9edf3;
+    -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+button, input, select, textarea { font: inherit; }
+button { appearance: none; border: 0; background: none; color: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid #528eff; outline-offset: 2px; }
+button:active:not(:disabled) { filter: brightness(.94); }
+[hidden] { display: none !important; }
+i[data-icon], .size-symbol, .hint-icon { display: inline-flex; align-items: center; justify-content: center; }
+svg { width: 1em; height: 1em; display: block; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
+.review-bar { min-height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px clamp(16px,3.25vw,66px); background: #fafbfd; border-bottom: 1px solid #d9dee8; }
+.identity { display: flex; gap: 11px; align-items: center; white-space: nowrap; }
+.identity strong { font-size: 18px; letter-spacing: -.65px; font-weight: 690; }
+.identity img { object-fit: contain; }
+.separator { width: 1px; height: 18px; background: #d6dbe3; margin: 0 3px; }
+.review-title { color: #5d6474; font-size: 14px; font-weight: 530; }
+.view-picker, .mode-picker, .state-tabs { display: inline-flex; align-items: center; }
+.view-picker { padding: 3px; gap: 2px; border-radius: 9px; background: #eaeef3; }
+.view-picker button, .mode-picker button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: 6px; white-space: nowrap; }
+.view-picker button { min-height: 30px; padding: 0 13px; font-size: 13px; color: #5c6473; }
+.view-picker i { font-size: 15px; }
+.view-picker [aria-pressed="true"] { color: #252a39; background: #fff; box-shadow: 0 1px 3px #252f431e; font-weight: 600; }
+.workspace {
+    --stage-padding: clamp(16px,3.25vw,74px);
+    display: grid; grid-template-columns: minmax(0,1120px) minmax(325px,380px); align-items: center; justify-content: center;
+    column-gap: clamp(28px,3.25vw,76px); row-gap: 40px; padding: clamp(36px,6.4vh,75px) var(--stage-padding) clamp(54px,9vh,100px);
+    min-height: calc(100vh - 72px);
+    background: radial-gradient(ellipse at 0% 1%,#fafcfe 0%,transparent 54%),radial-gradient(ellipse at 99% 70%,#d9deef 0%,transparent 47%),linear-gradient(138deg,#e9eff4,#e4eaf2 65%,#e3e8f1);
+}
+.frame { min-width: 0; width: 100%; }
+.caption { display: flex; align-items: center; gap: 12px; margin: 0 2px 14px; }
+.caption h2 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 15px; letter-spacing: .01em; font-weight: 650; color: #485366; }
+.caption i { font-size: 17px; color: #5b677a; }
+.caption > span { font-size: 12px; color: #647085; font-variant-numeric: tabular-nums; letter-spacing: .045em; }
+.window {
+    --text: #202533; --muted: #566070; --quiet: #687282; --line: #dde2e9; --line-strong: #cfd5df; --accent: #1669cc;
+    --paper: #ffffff; --rail: #eeeff4; --toolbar: #ffffffd6; --hover: #54698713; --tint: #eaf1fc;
+    --todo: #68778e; --doing: #98530c; --done: #2169c0; --todo-bg: #e6eaf1; --doing-bg: #f9e8cf; --done-bg: #deebfc;
+    --todo-lane: #f0f2f6; --doing-lane: #f6f2eb; --done-lane: #edf3f9; --cta: #1669cc; --cta-ink: #fff; --shadow: 0 2px 4px #25304508,0 1px 2px #2530450a;
+    color-scheme: light; color: var(--text); display: flex; flex-direction: column; position: relative; isolation: isolate;
+    width: 100%; overflow: hidden; border-radius: 16px; outline: 1px solid #63728530;
+    background: radial-gradient(ellipse at 12% 0%,#e6f1fb 0%,transparent 41%),radial-gradient(ellipse at 99% 4%,#eeebf7 0%,transparent 35%),#f9fafc;
+    box-shadow: 0 24px 52px -19px #3b486841,0 3px 10px #27365212,inset 0 1px 0 #ffffffd9;
+}
+.window[data-theme="dark"] {
+    color-scheme: dark; --text: #f2f1f8; --muted: #c2c4d2; --quiet: #b0b3c4; --line: #414451; --line-strong: #565968; --accent: #8bd5fa;
+    --paper: #353644; --rail: #242531; --toolbar: #343543e0; --hover: #c8cff51a; --tint: #334552;
+    --todo: #bbc4d5; --doing: #f7c27a; --done: #8bd5fa; --todo-bg: #3c424e; --doing-bg: #493f37; --done-bg: #304651;
+    --todo-lane: #2b2e3a; --doing-lane: #322f31; --done-lane: #29323d; --cta: #8bd5fa; --cta-ink: #0d2633; --shadow: 0 1px 2px #0002;
+    background: radial-gradient(ellipse at 0% 0%,#373d54,transparent 42%),radial-gradient(ellipse at 98% 0%,#363347,transparent 38%),#262732;
+    outline-color: #292c43; box-shadow: 0 24px 58px -17px #30385468,0 3px 9px #34394c20,inset 0 1px 0 #ffffff20;
+}
+.frame-large .window { aspect-ratio: 1120/800; min-height: 545px; max-height: 800px; }
+.frame-small { justify-self: center; max-width: 380px; }
+.frame-small .window { height: 480px; border-radius: 14px; }
+body[data-layout="large"] .workspace, body[data-layout="small"] .workspace { grid-template-columns: minmax(0,1120px); }
+body[data-layout="large"] .frame-small, body[data-layout="small"] .frame-large { display: none; }
+body[data-layout="small"] .workspace { grid-template-columns: minmax(0,380px); }
+.native-bar { flex: 0 0 auto; padding: 12px 18px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+.save-indicator { display: inline-flex; gap: 8px; align-items: center; color: var(--quiet); font-size: 12px; white-space: nowrap; }
+.save-indicator > i { height: 6px; width: 6px; border-radius: 50%; background: #39a968; box-shadow: 0 0 0 3px #39a96817; }
+.mode-picker { background: color-mix(in srgb,var(--rail) 82%,transparent); padding: 3px; border: 1px solid var(--line); border-radius: 8px; gap: 2px; }
+.mode-picker button { color: var(--muted); padding: 4px 11px; font-size: 12px; line-height: 18px; }
+.mode-picker button i { font-size: 15px; }
+.mode-picker [aria-pressed="true"] { background: var(--paper); font-weight: 630; color: var(--text); box-shadow: var(--shadow); }
+.mode-picker [aria-pressed="true"] i { color: var(--accent); }
+.native-tools { justify-self: end; display: flex; align-items: center; border: 1px solid var(--line); padding: 2px; border-radius: 9px; background: var(--toolbar); gap: 1px; color: var(--muted); }
+.native-tools button, .native-tools .system-tool { display: grid; place-items: center; width: 25px; height: 24px; border-radius: 6px; font-size: 15px; }
+.native-tools .system-tool { color: var(--quiet); }
+.native-tools button:hover, .mode-picker button:hover, .view-picker button:hover { background-color: var(--hover,#dfe3ea); }
+.tool-divider { width: 1px; height: 14px; background: var(--line-strong); margin: 0 2px; }
+.board-pane, .note-pane { min-height: 0; flex: 1; display: flex; flex-direction: column; }
+.board-heading { padding: clamp(22px,2.5vw,40px) clamp(19px,2vw,36px) 25px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+h1, h3, p { margin: 0; }
+.board-heading h1, .note-pane h1 { font-size: clamp(26px,2.4vw,34px); line-height: 1.2; letter-spacing: -.05em; font-weight: 710; }
+.summary { margin-top: 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.summary-divider { width: 1px; height: 11px; background: var(--line-strong); margin: 0 2px; }
+.completion-meter { width: 44px; background: var(--line); height: 4px; border-radius: 3px; overflow: hidden; }
+.completion-meter i { background: var(--done); display: block; height: 100%; border-radius: 3px; transition: width .15s ease; }
+.new-task, .primary { display: inline-flex; justify-content: center; align-items: center; gap: 6px; border-radius: 8px; padding: 8px 13px; color: var(--cta-ink); background: var(--cta); font-size: 13px; font-weight: 650; }
+.new-task i { font-size: 17px; }
+.new-task:hover, .primary:hover { filter: brightness(1.07); }
+.state-tabs { display: none; }
+.lanes { margin: 0 clamp(16px,1.6vw,28px) 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: stretch; gap: 12px; flex: 1; min-height: 0; }
+.lane { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-radius: 12px; padding: 12px 10px; background: var(--todo-lane); }
+.lane[data-state="doing"] { background: var(--doing-lane); }
+.lane[data-state="done"] { background: var(--done-lane); }
+.lane.is-drop-target { outline: 2px solid var(--accent); outline-offset: -2px; }
+.lane-header { display: flex; align-items: center; gap: 7px; padding: 0 2px 10px; }
+.lane-header h3 { font-size: 15px; font-weight: 680; white-space: nowrap; }
+.count { font-size: 12px; font-variant-numeric: tabular-nums; line-height: 18px; color: var(--muted); }
+.lane-header .count { background: color-mix(in srgb,var(--text) 7%,transparent); border-radius: 5px; padding: 0 5px; min-width: 18px; text-align: center; }
+.state-icon { display: inline-flex; flex: none; width: 15px; height: 15px; border: 1.5px solid var(--todo); border-radius: 5px; position: relative; align-items: center; justify-content: center; }
+.state-icon.doing { border-color: var(--doing); background: var(--doing-bg); }
+.state-icon.doing::after { content: ""; width: 7px; height: 1.8px; border-radius: 2px; background: var(--doing); }
+.state-icon.done { background: var(--done); border-color: var(--done); }
+.state-icon.done::after { content: ""; width: 6px; height: 3px; border: solid var(--paper); border-width: 0 0 1.7px 1.7px; transform: translateY(-1px) rotate(-45deg); }
+.lane-add, .task-menu { display: grid; place-items: center; flex: none; border-radius: 6px; width: 27px; height: 27px; padding: 4px; color: var(--quiet); }
+.lane-add { margin-left: auto; font-size: 17px; }
+.lane-add:hover, .task-menu:hover { background: var(--hover); color: var(--text); }
+.task-list { min-height: 0; overflow: auto; scrollbar-width: thin; padding: 2px 2px 4px; display: flex; flex-direction: column; gap: 8px; }
+.task-card { display: flex; position: relative; flex: none; align-items: flex-start; background: var(--paper); border: 1px solid transparent; border-radius: 9px; }
+.task-card:hover { border-color: var(--line-strong); }
+.task-card.is-dragging { opacity: .5; }
+.task-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 13px 0 14px 13px; text-align: left; }
+.task-title { line-height: 1.5; font-size: 14px; font-weight: 630; letter-spacing: -.012em; color: var(--text); overflow-wrap: anywhere; }
+.task-note { font-size: 12px; line-height: 1.65; color: var(--muted); overflow-wrap: anywhere; white-space: pre-line; }
+.task-menu { margin: 8px 3px 0 0; font-size: 15px; }
+.lane[data-state="done"] .task-title { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--quiet); }
+.empty-lane { text-align: center; color: var(--quiet); font-size: 13px; padding: 14px 4px; }
+.board-foot { min-height: 43px; margin: 0 clamp(19px,2vw,36px); display: flex; align-items: center; justify-content: space-between; gap: 9px; font-size: 12px; color: var(--quiet); }
+.board-foot > span { display: inline-flex; align-items: center; gap: 6px; }
+.board-foot i { font-size: 14px; }
+.board-foot .move-feedback { min-width: 0; gap: 8px; color: var(--text); }
+.board-foot .move-feedback[hidden], .board-foot.has-feedback > :not(.move-feedback) { display: none; }
+.move-feedback button, .empty-add { border-radius: 5px; padding: 3px 6px; min-height: 26px; color: var(--accent); font-size: inherit; font-weight: 600; }
+.move-feedback button:hover, .empty-add:hover { background: var(--hover); }
+.empty-add { align-self: center; }
+.window:not(.is-compact) .task-card.move-arrival { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--paper)); }
+@media (prefers-reduced-motion: no-preference) {
+    .window:not(.is-compact) .move-arrival { animation: move-arrival 180ms ease-out; }
+    @keyframes move-arrival { from { translate: 0 -3px; } to { translate: 0 0; } }
+}
+kbd { font-family: inherit; border: 1px solid var(--line-strong); border-radius: 4px; font-size: 10px; padding: 1px 3px; }
+.note-pane > h1 { padding: 24px 24px 10px; }
+.note-pane iframe { flex: 1; width: 100%; min-height: 0; border: 0; }
+.is-compact .native-bar { grid-template-columns: 1fr auto; grid-template-rows: 25px auto; padding: 9px 14px 10px; gap: 9px; }
+.is-compact .native-tools { grid-column: 2; grid-row: 1; }
+.is-compact .mode-picker { grid-row: 2; grid-column: 1/-1; justify-self: start; border: 0; }
+.is-compact .mode-picker button { line-height: 17px; padding: 2px 9px; }
+.is-compact .save-indicator { font-size: 11px; }
+.is-compact .board-heading { padding: 18px 17px 14px; }
+.is-compact .board-heading h1, .is-compact .note-pane h1 { font-size: 23px; }
+.is-compact .summary { margin-top: 7px; gap: 6px; font-size: 11px; }
+.is-compact .completion-meter { width: 33px; }
+.is-compact .new-task { font-size: 12px; border-radius: 7px; padding: 6px 9px; }
+.is-compact .new-task i { font-size: 14px; }
+.is-compact .state-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 0 14px; gap: 2px; border-radius: 8px; padding: 3px; background: var(--rail); border: 0; }
+.state-tabs button { display: inline-flex; min-width: 0; align-items: center; justify-content: center; gap: 5px; padding: 4px 2px; min-height: 26px; font-size: 12px; color: var(--muted); border-radius: 5px; }
+.state-tabs button.is-selected { background: var(--paper); color: var(--text); font-weight: 640; box-shadow: var(--shadow); }
+.state-tabs .state-icon { width: 12px; height: 12px; border-radius: 4px; }
+.state-tabs .count { font-size: 11px; color: var(--quiet); }
+.is-compact .lanes { display: block; margin: 8px 14px 0; }
+.is-compact .lane { display: none; padding: 0; height: 100%; border-radius: 0; background: transparent; }
+.is-compact .lane.is-selected { display: flex; }
+.is-compact .lane-header { display: none; }
+.is-compact .task-list { padding: 0 1px; gap: 0; flex: 1; }
+.is-compact .task-card { border: 0; box-shadow: none; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
+.is-compact .task-card::before { content: ""; position: absolute; top: 18px; left: 1px; width: 5px; height: 5px; border-radius: 50%; background: var(--todo); }
+.is-compact .lane[data-state="doing"] .task-card::before { background: var(--doing); }
+.is-compact .lane[data-state="done"] .task-card::before { background: var(--done); }
+.is-compact .task-main { padding: 10px 2px 11px 14px; gap: 3px; }
+.is-compact .task-title { font-size: 14px; }
+.is-compact .task-note { font-size: 12px; line-height: 1.5; }
+.is-compact .task-menu { margin: 6px 0 0; }
+.is-compact .board-foot { margin: 0 16px; min-height: 33px; font-size: 11px; }
+.is-compact .key-hint { display: none; }
+.is-compact .note-pane > h1 { padding: 17px 18px 8px; }
+[data-slot="overlay"] { position: absolute; inset: 0; z-index: 5; }
+[data-slot="overlay"]:empty { display: none; }
+.scrim, .menu-dismiss { position: absolute; inset: 0; }
+.scrim { padding: 10px; display: grid; place-items: center; background: #1a203a40; backdrop-filter: blur(2px); opacity: 0; transition: opacity 100ms cubic-bezier(.4,0,1,1); }
+.scrim.is-open { opacity: 1; transition: opacity 150ms cubic-bezier(.22,1,.36,1); }
+.scrim .form-panel { transform: translateY(4px); transition: transform 100ms cubic-bezier(.4,0,1,1); }
+.scrim.is-open .form-panel { transform: none; transition: transform 150ms cubic-bezier(.22,1,.36,1); }
+[data-slot="overlay"]:has(.scrim[inert]) { pointer-events: none; }
+html:has(.scrim:not([inert])) { overflow: hidden; }
+.form-panel, .menu-panel { color: var(--text); background: var(--paper); box-shadow: 0 12px 40px #12172d33; border: 1px solid var(--line-strong); border-radius: 12px; }
+.form-panel { padding: 19px; width: min(100%,340px); max-height: 100%; overflow: auto; display: grid; gap: 12px; }
+.form-panel h3 { font-size: 18px; font-weight: 680; }
+.form-panel label { display: grid; gap: 5px; font-size: 12px; font-weight: 550; color: var(--muted); }
+.form-panel input, .form-panel select, .form-panel textarea { width: 100%; min-width: 0; padding: 7px 9px; border-radius: 6px; color: var(--text); background: var(--rail); border: 1px solid var(--line); font-size: 14px; }
+.form-panel textarea { resize: vertical; }
+.form-actions { display: flex; justify-content: flex-end; gap: 9px; }
+.form-actions [data-dismiss] { border-radius: 6px; border: 1px solid var(--line); padding: 5px 12px; font-size: 13px; }
+.menu-panel { position: absolute; min-width: 154px; padding: 6px; border-radius: 9px; }
+.menu-caption { font-size: 11px; color: var(--quiet); padding: 3px 7px 6px; }
+.menu-panel button { display: flex; align-items: center; gap: 8px; width: 100%; border-radius: 5px; padding: 6px 7px; font-size: 13px; }
+.menu-panel button:hover, .menu-panel button:focus-visible { background: var(--hover); }
+.menu-panel button svg { margin-left: auto; color: var(--accent); }
+.is-compact .form-panel input, .is-compact .form-panel textarea, .is-compact .form-panel select { font-size: 16px; }
+@media (max-width: 1120px) {
+    .workspace { grid-template-columns: minmax(0,960px); align-content: start; padding-top: 30px; }
+    .frame-small { justify-self: start; }
+    body[data-layout="small"] .frame-small { justify-self: center; }
+}
+@media (max-width: 620px) {
+    .review-bar { padding: 10px 14px; gap: 8px; flex-wrap: wrap; min-height: 58px; }
+    .identity { gap: 6px; }
+    .identity img { width: 26px; height: 26px; }
+    .identity strong { font-size: 15px; }
+    .identity .separator, .identity .review-title { display: none; }
+    .view-picker button { font-size: 12px; padding: 0 7px; gap: 3px; }
+    .view-picker i { display: none; }
+    .workspace { padding: 20px 10px 34px; row-gap: 28px; min-height: calc(100vh - 58px); }
+    .caption { margin: 0 4px 9px; }
+    .caption h2 { font-size: 13px; }
+    .frame-large .window { height: 480px; min-height: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .completion-meter i { transition: none; }
+    .scrim, .scrim.is-open { transition: opacity 140ms ease-out; }
+    .scrim .form-panel, .scrim.is-open .form-panel { transform: none; transition: none; }
+}
+</style>
+</head>
+<body data-layout="both">
+<header class="review-bar">
+    <div class="identity"><img width="34" height="34" alt="" src="data:image/png;base64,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"><strong>Menu Note</strong><span class="separator"></span><span class="review-title">待办看板原型</span></div>
+    <nav class="view-picker" aria-label="原型预览方式">
+        <button data-layout="both" aria-pressed="true"><i data-icon="both"></i>双窗对照</button>
+        <button data-layout="large" aria-pressed="false"><i data-icon="wide"></i>大窗口</button>
+        <button data-layout="small" aria-pressed="false"><i data-icon="compact"></i>小窗口</button>
+    </nav>
+</header>
+<main class="workspace" aria-label="交互原型">
+    <section class="frame frame-large" aria-labelledby="large-caption">
+        <div class="caption"><h2 id="large-caption"><i data-icon="wide"></i>大窗口</h2><span>默认 1120 × 800</span></div>
+        <div class="window" data-window="large" data-theme="light" aria-label="大窗口原型"></div>
+    </section>
+    <section class="frame frame-small" aria-labelledby="small-caption">
+        <div class="caption"><h2 id="small-caption"><i data-icon="compact"></i>菜单栏小窗</h2><span>380 × 480</span></div>
+        <div class="window is-compact" data-window="small" data-theme="dark" aria-label="小窗口原型"></div>
+    </section>
+</main>
+
+<!-- The prototype embeds the Menu Note editor so the same file also works offline. -->
+<template id="note-editor">
+<meta charset="utf-8">
+<style>
+:root {
+    color-scheme: dark;
+    --text: #f2f2f7;
+    --muted: #b4b5c2;
+    --quiet: #868895;
+    --line: rgba(255, 255, 255, .09);
+    --line-strong: rgba(255, 255, 255, .15);
+    --material: rgba(24, 25, 34, .76);
+    --material-raised: rgba(42, 43, 55, .88);
+    --chrome: rgba(35, 36, 47, .62);
+    --chrome-strong: rgba(31, 32, 42, .76);
+    --control-hover: rgba(255, 255, 255, .09);
+    --control-active: rgba(100, 210, 255, .17);
+    --accent: #64d2ff;
+    --accent-ink: #071820;
+    --success: #30d158;
+    --warning: #ff9f0a;
+    --danger: #ff6961;
+    --code: rgba(255, 255, 255, .08);
+    --code-text: #ffb38a;
+    --link: #6ac4ff;
+    --quote: #c6a0f6;
+    --color-pink: #f4b8e4;
+    --color-mauve: #c6a0f6;
+    --color-red: #ed8796;
+    --color-peach: #f5a97f;
+    --color-green: #a6da95;
+    --color-blue: #8aadf4;
+    --color-maroon: #ee99a0;
+    --color-orange: var(--color-peach);
+    --color-purple: var(--color-mauve);
+    --todo-text: var(--text);
+    --todo-progress: #f7c27a;
+    --tint-blue: rgba(100, 210, 255, .12);
+    --tint-lilac: rgba(198, 160, 246, .1);
+    --glass-highlight: rgba(255, 255, 255, .16);
+    --shadow: rgba(0, 0, 0, .44);
+    --ease-out: cubic-bezier(.23, 1, .32, 1);
+    --ease-in-out: cubic-bezier(.77, 0, .175, 1);
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
+    --text: #1d1d1f;
+    --muted: #60636b;
+    --quiet: #8a8d94;
+    --line: rgba(25, 35, 48, .08);
+    --line-strong: rgba(25, 35, 48, .14);
+    --material: rgba(246, 249, 252, .72);
+    --material-raised: rgba(255, 255, 255, .9);
+    --chrome: rgba(255, 255, 255, .48);
+    --chrome-strong: rgba(250, 252, 255, .68);
+    --control-hover: rgba(27, 38, 54, .07);
+    --control-active: rgba(0, 122, 255, .12);
+    --accent: #007aff;
+    --accent-ink: #ffffff;
+    --success: #248a3d;
+    --warning: #c05f00;
+    --danger: #d70015;
+    --code: rgba(45, 55, 72, .07);
+    --code-text: #c2410c;
+    --link: #0066cc;
+    --quote: #7e57c2;
+    --color-pink: #d84fa9;
+    --color-mauve: #7f4cc9;
+    --color-red: #d43b4d;
+    --color-peach: #d75d0e;
+    --color-green: #2f7d32;
+    --color-blue: #2368c4;
+    --color-maroon: #c94a58;
+    --color-orange: var(--color-peach);
+    --color-purple: var(--color-mauve);
+    --todo-text: var(--text);
+    --todo-progress: #945012;
+    --tint-blue: rgba(0, 122, 255, .1);
+    --tint-lilac: rgba(126, 87, 194, .07);
+    --glass-highlight: rgba(255, 255, 255, .88);
+    --shadow: rgba(39, 55, 75, .2);
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: transparent;
+}
+
+body {
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    user-select: none;
+}
+
+button,
+input {
+    font: inherit;
+}
+
+button {
+    color: inherit;
+}
+
+.editor-card {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    isolation: isolate;
+    background: radial-gradient(110% 70% at 0 -14%, var(--tint-blue), transparent 54%), radial-gradient(90% 58% at 104% 2%, var(--tint-lilac), transparent 58%), var(--material);
+    box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 -1px 0 rgba(0, 0, 0, .1);
+    -webkit-backdrop-filter: blur(34px) saturate(150%);
+    backdrop-filter: blur(34px) saturate(150%);
+}
+
+.editor-card::before,
+.editor-card::after {
+    position: absolute;
+    z-index: 0;
+    pointer-events: none;
+    content: "";
+}
+
+.editor-card::before {
+    inset: 0;
+    background: linear-gradient(138deg, color-mix(in srgb, var(--glass-highlight) 54%, transparent), transparent 24%, transparent 74%, rgba(255, 255, 255, .025));
+}
+
+.editor-card::after {
+    inset: 0;
+    border: 1px solid color-mix(in srgb, var(--glass-highlight) 58%, transparent);
+    box-shadow: inset 0 -28px 56px rgba(0, 0, 0, .025);
+}
+
+.editor-card > * {
+    position: relative;
+    z-index: 1;
+}
+
+.editor-meta {
+    position: absolute;
+    z-index: 5;
+    top: 0;
+    right: 0;
+    left: 0;
+    display: flex;
+    height: 48px;
+    padding: 9px 10px 9px 16px;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+}
+
+.editor-meta::after {
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 64px;
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--material) 82%, transparent) 0%, color-mix(in srgb, var(--material) 38%, transparent) 58%, transparent 100%);
+    pointer-events: none;
+    content: "";
+}
+
+#save-status {
+    display: flex;
+    min-width: 68px;
+    align-items: center;
+    gap: 6px;
+    color: var(--quiet);
+    font-size: 11px;
+    font-weight: 520;
+    letter-spacing: .01em;
+    pointer-events: auto;
+}
+
+#save-status i {
+    width: 6px;
+    height: 6px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--success);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+#save-status.saving i {
+    background: var(--warning);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 12%, transparent);
+}
+
+.window-actions {
+    display: flex;
+    padding: 2px;
+    gap: 1px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--chrome);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--glass-highlight) 48%, transparent), 0 4px 14px rgba(0, 0, 0, .04);
+    opacity: .82;
+    pointer-events: auto;
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    backdrop-filter: blur(18px) saturate(150%);
+    transition: opacity 140ms var(--ease-out);
+}
+
+.window-actions:focus-within {
+    opacity: 1;
+}
+
+.window-action-separator {
+    width: 1px;
+    height: 16px;
+    margin: 0 2px;
+    flex: 0 0 auto;
+    background: var(--line-strong);
+}
+
+.meta-button {
+    display: grid;
+    width: 27px;
+    height: 27px;
+    padding: 0;
+    place-items: center;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    cursor: default;
+    transition: color 140ms ease, background-color 140ms ease, transform 120ms var(--ease-out);
+}
+
+.meta-button:active {
+    transform: scale(.94);
+}
+
+.meta-button.danger-on-hover:active {
+    color: var(--danger);
+}
+
+.awake-button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--warning) 13%, transparent);
+    color: var(--warning);
+}
+
+#window-mode-button[aria-pressed="false"] .collapse-symbol,
+#window-mode-button[aria-pressed="true"] .expand-symbol {
+    display: none;
+}
+
+#window-mode-button[aria-pressed="true"],
+.finder-button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--accent) 13%, transparent);
+    color: var(--accent);
+}
+
+.meta-button svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.55;
+}
+
+.appearance-symbol .symbol-fill {
+    fill: currentColor;
+    stroke: none;
+    opacity: .78;
+}
+
+.awake-symbol .symbol-steam {
+    opacity: .48;
+    transition: opacity 140ms ease;
+}
+
+.awake-button[aria-pressed="true"] .symbol-steam {
+    opacity: 1;
+}
+
+.finder-symbol .finder-eye {
+    fill: currentColor;
+    stroke: none;
+}
+
+.power-symbol {
+    stroke-width: 1.7;
+}
+
+.editor {
+    width: 100%;
+    height: 100%;
+    padding: 53px 22px 78px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    outline: 0;
+    color: var(--text);
+    font-size: 14px;
+    font-variant-ligatures: common-ligatures;
+    line-height: 1.62;
+    letter-spacing: -.003em;
+    caret-color: var(--accent);
+    scroll-padding: 58px 0 78px;
+    user-select: text;
+}
+
+.editor:empty::before {
+    color: var(--quiet);
+    content: attr(data-placeholder);
+    pointer-events: none;
+}
+
+.editor::-webkit-scrollbar {
+    width: 8px;
+}
+
+.editor::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.editor::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--muted) 46%, transparent);
+    background-clip: padding-box;
+}
+
+.editor p,
+.editor > div:not(.todo-row) {
+    margin: 0 0 9px;
+}
+
+.editor b,
+.editor strong {
+    font-weight: 680;
+    letter-spacing: -.012em;
+}
+
+.editor s,
+.editor strike {
+    color: var(--muted);
+    text-decoration-color: color-mix(in srgb, var(--muted) 72%, transparent);
+    text-decoration-thickness: 1.3px;
+}
+
+.editor code {
+    padding: 2px 5px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--code);
+    color: var(--code-text);
+    font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+    font-size: .88em;
+    letter-spacing: 0;
+}
+
+.editor a {
+    color: var(--link);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--link) 46%, transparent);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+}
+
+.editor blockquote {
+    margin: 10px 0 12px;
+    padding: 3px 0 3px 14px;
+    border-left: 2px solid color-mix(in srgb, var(--quote) 82%, transparent);
+    color: color-mix(in srgb, var(--quote) 90%, var(--text));
+}
+
+.editor ul,
+.editor ol {
+    margin: 7px 0 11px;
+    padding-left: 24px;
+}
+
+.editor li {
+    margin: 3px 0;
+    padding-left: 2px;
+}
+
+.editor ul li::marker {
+    color: var(--color-blue);
+}
+
+.editor ol li::marker {
+    color: var(--color-mauve);
+    font-weight: 650;
+}
+
+.text-color-default { color: var(--text); }
+.text-color-pink { color: var(--color-pink); }
+.text-color-mauve,
+.text-color-purple { color: var(--color-mauve); }
+.text-color-red { color: var(--color-red); }
+.text-color-peach,
+.text-color-orange { color: var(--color-peach); }
+.text-color-blue { color: var(--color-blue); }
+.text-color-green { color: var(--color-green); }
+.text-color-maroon { color: var(--color-maroon); }
+
+.todo-row {
+    display: flex;
+    min-height: 27px;
+    margin: 2px 0;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.todo-check {
+    position: relative;
+    width: 17px;
+    height: 17px;
+    margin: 3px 0 0;
+    padding: 0;
+    flex: 0 0 auto;
+    border: 1.4px solid color-mix(in srgb, var(--muted) 68%, transparent);
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--material-raised) 42%, transparent);
+    cursor: default;
+    transition: border-color 140ms ease, background-color 140ms ease, transform 120ms var(--ease-out);
+}
+
+.todo-check:active {
+    transform: scale(.9);
+}
+
+.todo-row[data-checked="true"] .todo-check {
+    border-color: var(--accent);
+    background: var(--accent);
+}
+
+.todo-row[data-checked="true"] .todo-check::after {
+    position: absolute;
+    top: 1.4px;
+    left: 4.1px;
+    width: 5px;
+    height: 9px;
+    border: solid var(--accent-ink);
+    border-width: 0 1.7px 1.7px 0;
+    transform: rotate(45deg);
+    content: "";
+}
+
+.todo-row[data-checked="mixed"] .todo-check {
+    border-color: var(--todo-progress);
+    background: color-mix(in srgb, var(--todo-progress) 16%, transparent);
+}
+
+.todo-row[data-checked="mixed"] .todo-check::after {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 7px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--todo-progress);
+    transform: translate(-50%, -50%);
+    content: "";
+}
+
+.todo-row[data-checked="mixed"]::after {
+    margin-top: 2px;
+    padding: 0 7px;
+    flex: 0 0 auto;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--todo-progress) 12%, transparent);
+    color: var(--todo-progress);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 18px;
+    pointer-events: none;
+    user-select: none;
+    content: "进行中";
+    content: "进行中" / "";
+}
+
+.todo-text {
+    min-width: 0;
+    flex: 1;
+    outline: 0;
+    overflow-wrap: anywhere;
+}
+
+.todo-text:not([class*="text-color-"]) {
+    color: var(--todo-text);
+}
+
+.todo-row[data-checked="true"] .todo-text {
+    color: var(--muted);
+    opacity: .66;
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, var(--muted) 68%, transparent);
+    text-decoration-thickness: 1.2px;
+}
+
+.todo-row[data-checked="true"] .todo-text:not([class*="text-color-"]) {
+    color: var(--muted);
+}
+
+.toolbar {
+    position: absolute;
+    z-index: 6;
+    right: 10px;
+    bottom: 10px;
+    left: 10px;
+    display: flex;
+    min-height: 39px;
+    padding: 4px 5px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--chrome-strong);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--glass-highlight) 52%, transparent), 0 10px 28px rgba(0, 0, 0, .11);
+    -webkit-backdrop-filter: blur(24px) saturate(165%);
+    backdrop-filter: blur(24px) saturate(165%);
+}
+
+.toolbar::before {
+    position: absolute;
+    z-index: -1;
+    right: -1px;
+    bottom: calc(100% - 3px);
+    left: -1px;
+    height: 28px;
+    background: linear-gradient(to top, color-mix(in srgb, var(--material) 48%, transparent), transparent);
+    pointer-events: none;
+    content: "";
+}
+
+.toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+}
+
+.toolbar-group + .toolbar-group::before {
+    width: 1px;
+    height: 18px;
+    margin: 0 3px 0 1px;
+    background: var(--line-strong);
+    content: "";
+}
+
+.toolbar button {
+    display: grid;
+    width: 29px;
+    height: 29px;
+    padding: 0;
+    place-items: center;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    cursor: default;
+    transition: color 140ms ease, background-color 140ms ease, transform 120ms var(--ease-out);
+}
+
+.toolbar button[aria-pressed="true"] {
+    background: var(--control-active);
+    color: var(--accent);
+}
+
+.toolbar button:active {
+    transform: scale(.93);
+}
+
+.toolbar strong,
+.toolbar em,
+.strike-glyph,
+.code-glyph,
+.color-glyph {
+    font-family: ui-rounded, -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 14px;
+}
+
+.toolbar strong {
+    font-weight: 760;
+}
+
+.toolbar em {
+    font-family: Georgia, serif;
+}
+
+.strike-glyph {
+    text-decoration: line-through;
+    text-decoration-thickness: 1.3px;
+}
+
+.code-glyph {
+    transform: translateY(1.5px);
+    font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+    font-size: 16px;
+}
+
+.color-glyph {
+    position: relative;
+    padding-bottom: 3px;
+    font-weight: 680;
+}
+
+.color-glyph i {
+    position: absolute;
+    right: -1px;
+    bottom: 0;
+    left: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--color-pink), var(--color-mauve), var(--color-red), var(--color-peach), var(--color-green), var(--color-blue));
+}
+
+.toolbar svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.4;
+}
+
+.floating-popover {
+    position: absolute;
+    z-index: 8;
+    border: 1px solid var(--line-strong);
+    background: var(--material-raised);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--glass-highlight) 58%, transparent), 0 14px 36px var(--shadow);
+    opacity: 0;
+    pointer-events: none;
+    -webkit-backdrop-filter: blur(28px) saturate(170%);
+    backdrop-filter: blur(28px) saturate(170%);
+    transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+
+.floating-popover[data-open="true"] {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.floating-popover[hidden] {
+    display: none;
+}
+
+.link-popover {
+    right: 14px;
+    bottom: 62px;
+    left: 14px;
+    display: flex;
+    padding: 8px;
+    gap: 7px;
+    border-radius: 12px;
+    transform: translateY(6px) scale(.975);
+    transform-origin: 56% 100%;
+}
+
+.link-popover[data-open="true"] {
+    transform: translateY(0) scale(1);
+}
+
+.color-popover {
+    bottom: 62px;
+    left: 50%;
+    display: flex;
+    padding: 6px;
+    gap: 2px;
+    border-radius: 12px;
+    transform: translateX(-50%) translateY(6px) scale(.975);
+    transform-origin: 42% 100%;
+}
+
+.color-popover[data-open="true"] {
+    transform: translateX(-50%) translateY(0) scale(1);
+}
+
+.color-popover button {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    place-items: center;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    transition: background-color 140ms ease, transform 120ms var(--ease-out);
+}
+
+.color-popover button[aria-pressed="true"] {
+    background: var(--control-active);
+}
+
+.color-popover button:active {
+    transform: scale(.9);
+}
+
+.color-swatch {
+    display: block;
+    width: 15px;
+    height: 15px;
+    border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 1px 2px rgba(0, 0, 0, .1);
+}
+
+.color-default { background: var(--text); }
+.color-pink { background: var(--color-pink); }
+.color-mauve,
+.color-purple { background: var(--color-mauve); }
+.color-red { background: var(--color-red); }
+.color-peach,
+.color-orange { background: var(--color-peach); }
+.color-blue { background: var(--color-blue); }
+.color-green { background: var(--color-green); }
+.color-maroon { background: var(--color-maroon); }
+
+.link-popover input {
+    min-width: 0;
+    height: 32px;
+    padding: 0 10px;
+    flex: 1;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    outline: 0;
+    background: color-mix(in srgb, var(--material) 72%, transparent);
+    color: var(--text);
+    font-size: 12px;
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.link-popover input:focus {
+    border-color: color-mix(in srgb, var(--accent) 72%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.link-popover button {
+    height: 32px;
+    padding: 0 13px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-size: 12px;
+    font-weight: 650;
+    transition: filter 140ms ease, transform 120ms var(--ease-out);
+}
+
+.link-popover button:active {
+    transform: scale(.96);
+}
+
+button:focus-visible,
+input:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
+    outline-offset: 2px;
+}
+
+@media (min-width: 600px) {
+    .editor {
+        padding: 64px max(32px, calc((100% - 920px) / 2)) 84px;
+        font-size: 16px;
+    }
+
+    .toolbar,
+    .link-popover {
+        max-width: 360px;
+        margin-inline: auto;
+    }
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .window-actions:hover { opacity: 1; }
+
+    .meta-button:hover,
+    .toolbar button:hover,
+    .color-popover button:hover {
+        background: var(--control-hover);
+        color: var(--text);
+    }
+
+    .meta-button.danger-on-hover:hover { color: var(--danger); }
+    .todo-check:hover { border-color: var(--accent); }
+    .link-popover button:hover { filter: brightness(1.06); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .window-actions,
+    .meta-button,
+    .toolbar button,
+    .todo-check,
+    .floating-popover,
+    .color-popover button,
+    .link-popover input,
+    .link-popover button {
+        transition-duration: .001ms;
+    }
+
+    .floating-popover,
+    .link-popover[data-open="true"] {
+        transform: none;
+    }
+
+    .color-popover,
+    .color-popover[data-open="true"] {
+        transform: translateX(-50%);
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    .editor-card {
+        background: #20212a;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+
+    :root[data-theme="light"] .editor-card {
+        background: #f7f7f9;
+    }
+
+    .window-actions,
+    .toolbar,
+    .floating-popover {
+        background: var(--material-raised);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
+@media (prefers-contrast: more) {
+    :root {
+        --line: rgba(255, 255, 255, .22);
+        --line-strong: rgba(255, 255, 255, .38);
+        --muted: #dedee7;
+    }
+
+    :root[data-theme="light"] {
+        --line: rgba(0, 0, 0, .2);
+        --line-strong: rgba(0, 0, 0, .36);
+        --muted: #35363a;
+    }
+}
+
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    .editor-card,
+    .window-actions,
+    .toolbar,
+    .floating-popover {
+        background: var(--material-raised);
+    }
+}
+
+/* The enclosing prototype supplies the window header and glass surface. */
+.editor-card { background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.editor-card::before, .editor-card::after, .editor-meta { display: none; }
+.editor { padding-top: 5px; scroll-padding-top: 5px; }
+@media (max-width: 599px) { .editor { padding-inline: 18px; } }
+@media (min-width: 600px) { .editor { padding-inline: 24px; } }
+</style>
+<main class="editor-card">
+        <header class="editor-meta">
+            <span id="save-status" aria-live="polite"><i></i><span id="save-status-text">已保存</span></span>
+            <div class="window-actions">
+                <button class="meta-button" id="window-mode-button" type="button" aria-label="大窗口模式" aria-pressed="false" title="展开为居中大窗口">
+                    <svg viewBox="0 0 20 20" aria-hidden="true">
+                        <path class="expand-symbol" d="M10.8 4h5.2v5.2M16 4l-5 5M9.2 16H4v-5.2M4 16l5-5"></path>
+                        <path class="collapse-symbol" d="M16 9h-5V4m0 5 5-5M4 11h5v5m0-5-5 5"></path>
+                    </svg>
+                </button>
+                <button class="meta-button" id="shortcut-button" type="button" aria-label="设置全局快捷键" title="设置全局快捷键">
+                    <svg viewBox="0 0 20 20" aria-hidden="true">
+                        <rect x="1.8" y="4.6" width="16.4" height="10.8" rx="2.3"></rect>
+                        <path d="M5.2 8h.4m2.7 0h.4m2.7 0h.4m2.7 0h.4M5.2 11.7h.4m2.2 0h4.4m2.3 0h.4"></path>
+                    </svg>
+                </button>
+                <button class="meta-button" id="theme-button" type="button" aria-label="切换为浅色模式" title="切换外观">
+                    <svg class="appearance-symbol" viewBox="0 0 20 20" aria-hidden="true">
+                        <circle cx="10" cy="10" r="6.7"></circle>
+                        <path class="symbol-fill" d="M10 3.3a6.7 6.7 0 0 1 0 13.4Z"></path>
+                    </svg>
+                </button>
+                <button class="meta-button awake-button" id="awake-button" type="button" aria-label="保持 Mac 唤醒" aria-pressed="false" title="保持 Mac 唤醒（caffeinate）">
+                    <svg class="awake-symbol" viewBox="0 0 20 20" aria-hidden="true">
+                        <path d="M3.4 7.2H13v3.5a4.8 4.8 0 0 1-9.6 0V7.2Z"></path>
+                        <path d="M13 8.4h1.1a2.1 2.1 0 0 1 0 4.2h-1.9M2.7 17h13.6"></path>
+                        <path class="symbol-steam" d="M6.1 4.9c-.9-.9.8-1.4.1-2.3M10 4.9c-.9-.9.8-1.4.1-2.3"></path>
+                    </svg>
+                </button>
+                <button class="meta-button finder-button" id="finder-button" type="button" aria-label="管理 Finder 扩展" aria-pressed="false" title="管理 Finder 扩展">
+                    <svg class="finder-symbol" viewBox="0 0 20 20" aria-hidden="true">
+                        <rect x="3.1" y="2.7" width="13.8" height="14.6" rx="3.1"></rect>
+                        <path d="M10.8 2.8c-.1 3.6-.7 6.3-1.8 8.2M6.1 12.6c1 1 2.3 1.5 3.9 1.5 1.5 0 2.8-.5 3.9-1.5"></path>
+                        <circle class="finder-eye" cx="6.7" cy="7.6" r=".7"></circle>
+                        <circle class="finder-eye" cx="13.3" cy="7.6" r=".7"></circle>
+                    </svg>
+                </button>
+                <span class="window-action-separator" aria-hidden="true"></span>
+                <button class="meta-button danger-on-hover" id="quit-button" type="button" aria-label="退出 Menu Note" title="退出 Menu Note">
+                    <svg class="power-symbol" viewBox="0 0 20 20" aria-hidden="true">
+                        <path d="M10 2.6v6.8M5.2 5.6a6.2 6.2 0 1 0 9.6 0"></path>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <section id="editor" class="editor" contenteditable="true" role="textbox" aria-label="富文本临时记事本" aria-multiline="true" data-placeholder="随手写点什么…" spellcheck="true"></section>
+
+        <div id="link-popover" class="link-popover floating-popover" role="dialog" aria-label="添加链接" hidden>
+            <input id="link-input" type="url" inputmode="url" placeholder="https://example.com" aria-label="链接地址">
+            <button id="link-confirm" type="button">添加</button>
+        </div>
+
+        <div id="color-popover" class="color-popover floating-popover" role="menu" aria-label="文字颜色" hidden>
+            <button type="button" data-color="default" aria-label="默认颜色" title="默认颜色"><span class="color-swatch color-default"></span></button>
+            <button type="button" data-color="pink" aria-label="Pink" title="Pink"><span class="color-swatch color-pink"></span></button>
+            <button type="button" data-color="mauve" aria-label="Mauve" title="Mauve"><span class="color-swatch color-mauve"></span></button>
+            <button type="button" data-color="red" aria-label="Red" title="Red"><span class="color-swatch color-red"></span></button>
+            <button type="button" data-color="peach" aria-label="Peach" title="Peach"><span class="color-swatch color-peach"></span></button>
+            <button type="button" data-color="green" aria-label="Green" title="Green"><span class="color-swatch color-green"></span></button>
+            <button type="button" data-color="blue" aria-label="Blue" title="Blue"><span class="color-swatch color-blue"></span></button>
+            <button type="button" data-color="maroon" aria-label="Maroon" title="Maroon"><span class="color-swatch color-maroon"></span></button>
+        </div>
+
+        <nav class="toolbar" aria-label="富文本格式">
+            <div class="toolbar-group" role="group" aria-label="文字样式">
+                <button type="button" data-command="bold" aria-label="粗体" title="粗体（Command-B）"><strong>B</strong></button>
+                <button type="button" data-command="italic" aria-label="斜体" title="斜体（Command-I）"><em>I</em></button>
+                <button type="button" data-command="strikeThrough" aria-label="删除线" title="删除线"><span class="strike-glyph">S</span></button>
+                <button type="button" data-command="code" aria-label="行内代码" title="行内代码"><span class="code-glyph">`</span></button>
+                <button type="button" data-command="color" aria-label="文字颜色" aria-controls="color-popover" aria-expanded="false" title="文字颜色"><span class="color-glyph">A<i></i></span></button>
+            </div>
+            <div class="toolbar-group" role="group" aria-label="插入内容">
+                <button type="button" data-command="link" aria-label="链接" aria-controls="link-popover" aria-expanded="false" title="链接（Command-K）">
+                    <svg viewBox="0 0 18 18" aria-hidden="true">
+                        <path d="m7.2 10.8 3.6-3.6M6.1 12.9l-1 .9a2.8 2.8 0 0 1-4-4l2.2-2.2a2.8 2.8 0 0 1 4 0M11.9 5.1l1-.9a2.8 2.8 0 0 1 4 4l-2.2 2.2a2.8 2.8 0 0 1-4 0"></path>
+                    </svg>
+                </button>
+                <button type="button" data-command="quote" aria-label="引用" title="引用">
+                    <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M5.2 5.2H2.8v3.2h2.5v3.4H2.5M13.2 5.2h-2.4v3.2h2.5v3.4h-2.8"></path></svg>
+                </button>
+            </div>
+            <div class="toolbar-group" role="group" aria-label="列表">
+                <button type="button" data-command="insertUnorderedList" aria-label="无序列表" title="无序列表">
+                    <svg viewBox="0 0 18 18" aria-hidden="true">
+                        <circle cx="3.5" cy="5" r=".8"></circle><circle cx="3.5" cy="9" r=".8"></circle><circle cx="3.5" cy="13" r=".8"></circle><path d="M7 5h8M7 9h8M7 13h8"></path>
+                    </svg>
+                </button>
+                <button type="button" data-command="insertOrderedList" aria-label="编号列表" title="编号列表">
+                    <svg viewBox="0 0 18 18" aria-hidden="true">
+                        <path d="M7 5h8M7 9h8M7 13h8M2.5 4.2h1v2M2.3 8.2c.3-.4 1.4-.5 1.4.3 0 .6-1.4 1.6-1.4 1.6h1.5M2.3 12.2h1.4l-.9.8c1.3-.1 1.3 1.4-.5 1.1"></path>
+                    </svg>
+                </button>
+                <button type="button" data-command="todo" aria-label="待办" title="待办">
+                    <svg viewBox="0 0 18 18" aria-hidden="true"><rect x="2.5" y="2.5" width="13" height="13" rx="3"></rect><path d="m5.5 9 2.2 2.2 4.8-5"></path></svg>
+                </button>
+            </div>
+        </nav>
+    </main>
+<script>
+    window.__MENU_NOTE_INITIAL__ = { html: parent.noteContent, expanded: frameElement.closest('.window').dataset.window === 'large' };
+    window.__MENU_NOTE_THEME__ = frameElement.closest('.window').dataset.theme;
+</script>
+<script>
+(() => {
+    const bridge = window.webkit?.messageHandlers;
+    const initial = window.__MENU_NOTE_INITIAL__ || { html: '' };
+    const editor = document.querySelector('#editor');
+    const saveStatus = document.querySelector('#save-status');
+    const saveStatusText = document.querySelector('#save-status-text');
+    const windowModeButton = document.querySelector('#window-mode-button');
+    const themeButton = document.querySelector('#theme-button');
+    const awakeButton = document.querySelector('#awake-button');
+    const finderButton = document.querySelector('#finder-button');
+    const linkPopover = document.querySelector('#link-popover');
+    const linkInput = document.querySelector('#link-input');
+    const linkConfirm = document.querySelector('#link-confirm');
+    const colorPopover = document.querySelector('#color-popover');
+    const linkCommandButton = document.querySelector('[data-command="link"]');
+    const colorCommandButton = document.querySelector('[data-command="color"]');
+    const colorButtons = Array.from(colorPopover.querySelectorAll('[data-color]'));
+    const popoverCloseTimers = new WeakMap();
+    let saveTimer = null;
+    let activePopover = null;
+
+    const colorMarkers = {
+        default: 'rgb(1, 2, 3)',
+        pink: 'rgb(234, 118, 203)',
+        mauve: 'rgb(136, 57, 239)',
+        red: 'rgb(210, 15, 57)',
+        peach: 'rgb(254, 100, 11)',
+        green: 'rgb(64, 160, 43)',
+        blue: 'rgb(30, 102, 245)',
+        maroon: 'rgb(230, 69, 83)'
+    };
+    const legacyColorNames = { orange: 'peach', purple: 'mauve' };
+
+    editor.innerHTML = typeof initial.html === 'string' ? initial.html : '';
+    normalizeColorSpans();
+    prepareTodoRows();
+    setExpanded(initial.expanded === true);
+    setTheme(window.__MENU_NOTE_THEME__ === 'light' ? 'light' : 'dark', false);
+    setAwakeEnabled(window.__MENU_NOTE_AWAKE__ === true);
+    setFinderExtensionEnabled(window.__MENU_NOTE_FINDER_ENABLED__ === true);
+    document.execCommand('styleWithCSS', false, false);
+    requestAnimationFrame(() => focusEditorStart());
+
+    document.querySelectorAll('[data-command]').forEach((button) => {
+        button.addEventListener('mousedown', (event) => event.preventDefault());
+        button.addEventListener('click', () => runCommand(button.dataset.command));
+    });
+
+    editor.addEventListener('input', () => {
+        normalizeColorSpans();
+        prepareTodoRows();
+        scheduleSave();
+        updateToolbarState();
+    });
+    editor.addEventListener('keydown', handleEditorKeyDown);
+    editor.addEventListener('paste', handlePaste);
+    editor.addEventListener('mousedown', (event) => {
+        if (event.shiftKey && event.button === 0 && event.target.closest('.todo-row')) event.preventDefault();
+    });
+    editor.addEventListener('click', handleEditorClick);
+    document.addEventListener('selectionchange', updateToolbarState);
+
+    windowModeButton.addEventListener('mousedown', (event) => event.preventDefault());
+    windowModeButton.addEventListener('click', () => bridge?.menuNoteWindowMode?.postMessage(windowModeButton.getAttribute('aria-pressed') !== 'true'));
+    const shortcutButton = document.querySelector('#shortcut-button');
+    if (bridge?.menuNoteShortcutSettings) shortcutButton.addEventListener('click', () => bridge.menuNoteShortcutSettings.postMessage(true));
+    else shortcutButton.remove();
+    themeButton.addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true));
+    awakeButton.addEventListener('click', () => {
+        const enabled = awakeButton.getAttribute('aria-pressed') !== 'true';
+        setAwakeEnabled(enabled);
+        bridge?.menuNoteAwake?.postMessage(enabled);
+    });
+    finderButton.addEventListener('click', () => bridge?.menuNoteFinder?.postMessage(true));
+    document.querySelector('#quit-button').addEventListener('click', () => {
+        flushSave();
+        bridge?.menuNoteQuit?.postMessage(true);
+    });
+    linkInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            confirmLink();
+        }
+    });
+    linkConfirm.addEventListener('click', confirmLink);
+    colorButtons.forEach((button) => {
+        button.addEventListener('mousedown', (event) => event.preventDefault());
+        button.addEventListener('click', () => applyTextColor(button.dataset.color));
+    });
+    document.addEventListener('mousedown', (event) => {
+        if (!event.target.closest('.floating-popover, [data-command="link"], [data-command="color"]')) closeEditorPopover();
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !activePopover) return;
+        event.preventDefault();
+        closeEditorPopover();
+    });
+
+    function runCommand(command) {
+        if (command === 'todo') {
+            insertTodo();
+        } else if (command === 'code') {
+            toggleInlineCode();
+        } else if (command === 'link') {
+            toggleEditorPopover(linkPopover, linkCommandButton);
+        } else if (command === 'color') {
+            toggleEditorPopover(colorPopover, colorCommandButton);
+        } else if (command === 'quote') {
+            toggleQuote();
+        } else {
+            document.execCommand(command, false);
+            editor.focus();
+            contentChanged();
+        }
+    }
+
+    function handleEditorKeyDown(event) {
+        if (event.metaKey && event.key.toLowerCase() === 'b') {
+            event.preventDefault();
+            runCommand('bold');
+            return;
+        }
+        if (event.metaKey && event.key.toLowerCase() === 'i') {
+            event.preventDefault();
+            runCommand('italic');
+            return;
+        }
+        if (event.metaKey && event.key.toLowerCase() === 'k') {
+            event.preventDefault();
+            toggleEditorPopover(linkPopover, linkCommandButton);
+            return;
+        }
+
+        const checkboxRow = event.target.closest('.todo-check')?.closest('.todo-row');
+        if (checkboxRow) {
+            if (event.shiftKey && (event.key === ' ' || event.key === 'Enter')) {
+                event.preventDefault();
+                if (!event.repeat) toggleTodo(checkboxRow, true);
+            }
+            return;
+        }
+
+        const todoText = todoTextAtSelection();
+        if (!todoText) return;
+        if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.altKey && !event.ctrlKey) {
+            event.preventDefault();
+            splitTodoRow(todoText);
+        } else if (event.key === 'Backspace' && caretIsAtStart(todoText)) {
+            event.preventDefault();
+            convertTodoToParagraph(todoText.closest('.todo-row'));
+        }
+    }
+
+    function handlePaste(event) {
+        event.preventDefault();
+        const text = event.clipboardData?.getData('text/plain') || '';
+        document.execCommand('insertText', false, text);
+    }
+
+    function handleEditorClick(event) {
+        const row = event.target.closest('.todo-row');
+        if (row && (event.shiftKey || event.target.closest('.todo-check'))) {
+            event.preventDefault();
+            toggleTodo(row, event.shiftKey);
+            return;
+        }
+        if (event.target.closest('a')) event.preventDefault();
+    }
+
+    function toggleTodo(row, toggleProgress) {
+        const checked = row.dataset.checked;
+        if (toggleProgress) {
+            row.dataset.checked = checked === 'mixed' ? 'false' : 'mixed';
+        } else {
+            row.dataset.checked = String(checked !== 'true');
+        }
+        contentChanged();
+    }
+
+    function insertTodo() {
+        editor.focus();
+        const selection = window.getSelection();
+        const selectedText = selection?.toString().trim() || '';
+        const lines = selectedText ? selectedText.split(/\n+/).filter(Boolean) : [''];
+        const token = `todo-${Date.now().toString(36)}`;
+        const rows = lines.map((line, index) => todoHTML(escapeHTML(line), false, index === lines.length - 1 ? token : '')).join('');
+        document.execCommand('insertHTML', false, rows);
+        prepareTodoRows();
+        const target = editor.querySelector(`[data-focus-token="${token}"] .todo-text`);
+        target?.closest('.todo-row')?.removeAttribute('data-focus-token');
+        if (target) placeCaretAtEnd(target);
+        contentChanged();
+    }
+
+    function splitTodoRow(todoText) {
+        const selection = window.getSelection();
+        if (!selection?.rangeCount) return;
+        const range = selection.getRangeAt(0);
+        if (!range.collapsed) range.deleteContents();
+
+        if (!todoText.textContent.trim() && caretIsAtStart(todoText)) {
+            convertTodoToParagraph(todoText.closest('.todo-row'));
+            return;
+        }
+
+        const tailRange = document.createRange();
+        tailRange.setStart(range.startContainer, range.startOffset);
+        tailRange.setEnd(todoText, todoText.childNodes.length);
+        const tail = tailRange.extractContents();
+        ensureEditableContent(todoText);
+
+        const newRow = createTodoRow(false);
+        const newText = newRow.querySelector('.todo-text');
+        newText.replaceChildren(tail);
+        ensureEditableContent(newText);
+        todoText.closest('.todo-row').after(newRow);
+        placeCaretAtStart(newText);
+        contentChanged();
+    }
+
+    function convertTodoToParagraph(row) {
+        if (!row) return;
+        const paragraph = document.createElement('div');
+        const text = row.querySelector('.todo-text');
+        while (text?.firstChild) paragraph.append(text.firstChild);
+        ensureEditableContent(paragraph);
+        row.replaceWith(paragraph);
+        placeCaretAtStart(paragraph);
+        contentChanged();
+    }
+
+    function createTodoRow(checked) {
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = todoHTML('', checked);
+        return wrapper.firstElementChild;
+    }
+
+    function todoHTML(text, checked, focusToken = '') {
+        const token = focusToken ? ` data-focus-token="${focusToken}"` : '';
+        const safeText = text || '<br>';
+        const label = checked ? '标记为未完成' : '标记为已完成';
+        return [
+            `<div class="todo-row" data-checked="${checked}"${token}>`,
+            `<button class="todo-check" type="button" contenteditable="false" role="checkbox" aria-checked="${checked}" aria-label="${label}"></button>`,
+            `<span class="todo-text">${safeText}</span></div>`
+        ].join('');
+    }
+
+    function prepareTodoRows() {
+        editor.querySelectorAll('.todo-row').forEach((row) => {
+            const checked = ['true', 'mixed'].includes(row.dataset.checked) ? row.dataset.checked : 'false';
+            row.dataset.checked = checked;
+            const check = row.querySelector('.todo-check');
+            if (check) {
+                const label = checked === 'mixed' ? '进行中，标记为已完成' : checked === 'true' ? '标记为未完成' : '标记为已完成';
+                check.contentEditable = 'false';
+                check.setAttribute('role', 'checkbox');
+                check.setAttribute('aria-checked', checked);
+                check.setAttribute('aria-label', label);
+                check.setAttribute('aria-keyshortcuts', 'Shift+Space Shift+Enter');
+                check.title = `${label}（${checked === 'mixed' ? '⇧ 点击取消进行中' : '⇧ 点击标记为进行中'}）`;
+            }
+            const text = row.querySelector('.todo-text');
+            if (text) ensureEditableContent(text);
+        });
+    }
+
+    function toggleInlineCode() {
+        editor.focus();
+        const selection = window.getSelection();
+        if (!selection?.rangeCount) return;
+        const range = selection.getRangeAt(0);
+        const existing = closestFromNode(range.startContainer, 'code');
+        if (existing && editor.contains(existing)) {
+            const fragment = document.createDocumentFragment();
+            while (existing.firstChild) fragment.append(existing.firstChild);
+            existing.replaceWith(fragment);
+        } else if (range.collapsed) {
+            document.execCommand('insertHTML', false, '<code>代码</code>');
+        } else {
+            const code = document.createElement('code');
+            code.append(range.extractContents());
+            range.insertNode(code);
+            selectContents(code);
+        }
+        contentChanged();
+    }
+
+    function toggleQuote() {
+        editor.focus();
+        const selection = window.getSelection();
+        const quote = selection?.rangeCount ? closestFromNode(selection.anchorNode, 'blockquote') : null;
+        document.execCommand('formatBlock', false, quote ? 'div' : 'blockquote');
+        contentChanged();
+    }
+
+    function confirmLink() {
+        if (activePopover?.panel !== linkPopover) return;
+        const range = activePopover.range;
+        const rawValue = linkInput.value.trim();
+        closeEditorPopover();
+        if (!rawValue) return;
+        const href = /^https?:\/\//i.test(rawValue) ? rawValue : `https://${rawValue}`;
+        if (range.collapsed) {
+            const anchor = document.createElement('a');
+            anchor.href = href;
+            anchor.textContent = href;
+            range.insertNode(anchor);
+            const afterLink = document.createRange();
+            afterLink.setStartAfter(anchor);
+            afterLink.collapse(true);
+            replaceSelection(afterLink);
+        } else {
+            document.execCommand('createLink', false, href);
+        }
+        contentChanged();
+    }
+
+    function applyTextColor(colorName) {
+        if (activePopover?.panel !== colorPopover || !colorMarkers[colorName]) return;
+        closeEditorPopover();
+        document.execCommand('styleWithCSS', false, true);
+        document.execCommand('foreColor', false, colorMarkers[colorName]);
+        document.execCommand('styleWithCSS', false, false);
+        normalizeColorSpans();
+        contentChanged();
+    }
+
+    function normalizeColorSpans() {
+        const markerEntries = Object.entries(colorMarkers).map(([name, value]) => [name, compactColor(value)]);
+        editor.querySelectorAll('span[style*="color"]').forEach((span) => {
+            const match = markerEntries.find(([, marker]) => compactColor(span.style.color) === marker);
+            if (!match) return;
+            Array.from(span.classList).filter((name) => name.startsWith('text-color-')).forEach((name) => span.classList.remove(name));
+            span.classList.add(`text-color-${match[0]}`);
+            span.style.removeProperty('color');
+            if (!span.getAttribute('style')) span.removeAttribute('style');
+        });
+    }
+
+    function compactColor(value) {
+        return value.toLowerCase().replace(/\s/g, '');
+    }
+
+    function activeTextColor(node) {
+        const colorElement = closestFromNode(node, '[class*="text-color-"]');
+        const colorClass = Array.from(colorElement?.classList || []).find((name) => name.startsWith('text-color-'));
+        const colorName = colorClass ? colorClass.replace('text-color-', '') : 'default';
+        return legacyColorNames[colorName] || colorName;
+    }
+
+    function updateColorButtons(activeColor) {
+        colorButtons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.color === activeColor)));
+    }
+
+    function updateToolbarState() {
+        const selection = window.getSelection();
+        if (!selection?.rangeCount || !editor.contains(selection.anchorNode)) return;
+        const states = {
+            bold: document.queryCommandState('bold'),
+            italic: document.queryCommandState('italic'),
+            strikeThrough: document.queryCommandState('strikeThrough'),
+            insertUnorderedList: document.queryCommandState('insertUnorderedList'),
+            insertOrderedList: document.queryCommandState('insertOrderedList'),
+            code: Boolean(closestFromNode(selection.anchorNode, 'code')),
+            quote: Boolean(closestFromNode(selection.anchorNode, 'blockquote')),
+            todo: Boolean(closestFromNode(selection.anchorNode, '.todo-row'))
+        };
+        Object.entries(states).forEach(([command, active]) => {
+            document.querySelector(`[data-command="${command}"]`)?.setAttribute('aria-pressed', String(active));
+        });
+        const textColor = activeTextColor(selection.anchorNode);
+        colorCommandButton.setAttribute('aria-pressed', String(textColor !== 'default'));
+        colorCommandButton.dataset.activeColor = textColor;
+        updateColorButtons(textColor);
+    }
+
+    function contentChanged() {
+        editor.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    function scheduleSave() {
+        saveStatusText.textContent = '保存中';
+        saveStatus.classList.add('saving');
+        window.clearTimeout(saveTimer);
+        saveTimer = window.setTimeout(flushSave, 180);
+    }
+
+    function flushSave() {
+        window.clearTimeout(saveTimer);
+        bridge?.menuNoteSave?.postMessage({ html: editor.innerHTML });
+        saveStatusText.textContent = '已保存';
+        saveStatus.classList.remove('saving');
+    }
+
+    function setTheme(theme, notifyHost) {
+        document.documentElement.dataset.theme = theme;
+        themeButton.setAttribute('aria-label', theme === 'dark' ? '切换为浅色模式' : '切换为深色模式');
+        themeButton.title = theme === 'dark' ? '切换为浅色模式' : '切换为深色模式';
+        if (notifyHost) bridge?.menuNoteTheme?.postMessage(theme);
+    }
+
+    function toggleEditorPopover(panel, trigger) {
+        if (activePopover?.panel === panel) {
+            closeEditorPopover();
+            return;
+        }
+        closeEditorPopover(true);
+        editor.focus({ preventScroll: true });
+        const selection = window.getSelection();
+        if (!selection?.rangeCount || !editor.contains(selection.anchorNode)) return;
+        activePopover = { panel, trigger, range: selection.getRangeAt(0).cloneRange() };
+        window.clearTimeout(popoverCloseTimers.get(panel));
+        const other = panel === linkPopover ? colorPopover : linkPopover;
+        other.hidden = true;
+        panel.hidden = false;
+        panel.inert = false;
+        // Resolve the entry style before activating its transition in the same frame.
+        panel.getBoundingClientRect();
+        panel.dataset.open = 'true';
+        trigger.setAttribute('aria-expanded', 'true');
+        if (panel === linkPopover) {
+            linkInput.value = '';
+            linkInput.focus({ preventScroll: true });
+        } else {
+            updateColorButtons(activeTextColor(selection.anchorNode));
+            colorPopover.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+        }
+    }
+
+    function closeEditorPopover(immediate = false, restoreFocus = true) {
+        if (!activePopover) return;
+        const { panel, trigger, range } = activePopover;
+        activePopover = null;
+        trigger.setAttribute('aria-expanded', 'false');
+        if (restoreFocus && editor.contains(range.commonAncestorContainer)) replaceSelection(range);
+        panel.inert = true;
+        panel.dataset.open = 'false';
+        if (immediate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            panel.hidden = true;
+            return;
+        }
+        popoverCloseTimers.set(panel, window.setTimeout(() => { panel.hidden = true; }, 170));
+    }
+
+    window.dismissNotePopover = () => closeEditorPopover(true, false);
+
+    function setExpanded(expanded) {
+        windowModeButton.setAttribute('aria-pressed', String(expanded));
+        windowModeButton.title = expanded ? '收起为小窗口' : '展开为居中大窗口';
+    }
+
+    function setAwakeEnabled(enabled) {
+        const isEnabled = Boolean(enabled);
+        awakeButton.setAttribute('aria-pressed', String(isEnabled));
+        awakeButton.setAttribute('aria-label', isEnabled ? '停止保持 Mac 唤醒' : '保持 Mac 唤醒');
+        awakeButton.title = isEnabled ? '停止保持 Mac 唤醒' : '保持 Mac 唤醒（caffeinate）';
+    }
+
+    function setFinderExtensionEnabled(enabled) {
+        const isEnabled = Boolean(enabled);
+        finderButton.setAttribute('aria-pressed', String(isEnabled));
+        finderButton.setAttribute('aria-label', isEnabled ? 'Finder 右键菜单已启用，点击管理' : '启用 Finder 右键菜单');
+        finderButton.title = isEnabled ? 'Finder 右键菜单已启用' : '启用 Finder 右键菜单';
+    }
+
+    window.__MENU_NOTE_SET_EXPANDED__ = setExpanded;
+    window.__MENU_NOTE_SET_AWAKE__ = setAwakeEnabled;
+    window.__MENU_NOTE_SET_FINDER_ENABLED__ = setFinderExtensionEnabled;
+
+    function todoTextAtSelection() {
+        const selection = window.getSelection();
+        if (!selection?.rangeCount) return null;
+        const text = closestFromNode(selection.anchorNode, '.todo-text');
+        return text && editor.contains(text) ? text : null;
+    }
+
+    function closestFromNode(node, selector) {
+        const element = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
+        return element?.closest(selector) || null;
+    }
+
+    function caretIsAtStart(element) {
+        const selection = window.getSelection();
+        if (!selection?.rangeCount || !selection.isCollapsed) return false;
+        const before = selection.getRangeAt(0).cloneRange();
+        before.selectNodeContents(element);
+        before.setEnd(selection.anchorNode, selection.anchorOffset);
+        return before.toString().length === 0;
+    }
+
+    function ensureEditableContent(element) {
+        if (!element.textContent && !element.querySelector('br')) element.append(document.createElement('br'));
+    }
+
+    function placeCaretAtStart(element) {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        range.collapse(true);
+        replaceSelection(range);
+    }
+
+    function placeCaretAtEnd(element) {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        range.collapse(false);
+        replaceSelection(range);
+    }
+
+    function selectContents(element) {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        replaceSelection(range);
+    }
+
+    function replaceSelection(range) {
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        editor.focus();
+    }
+
+    function focusEditorStart() {
+        editor.focus();
+        if (!editor.childNodes.length) return;
+        placeCaretAtStart(editor.firstElementChild || editor);
+    }
+
+    function escapeHTML(value) {
+        return value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[character]);
+    }
+})();
+
+</script>
+</template>
+
+<template id="surface">
+    <header class="native-bar">
+        <span class="save-indicator" role="status"><i></i><span data-slot="status">已保存</span></span>
+        <nav class="mode-picker" aria-label="组件切换">
+            <button data-action="note" aria-pressed="false"><i data-icon="note"></i>便笺</button>
+            <button data-action="board" aria-pressed="true"><i data-icon="board"></i>待办看板</button>
+        </nav>
+        <div class="native-tools">
+            <button data-action="size"><i class="size-symbol"></i></button>
+            <span class="system-tool" title="全局快捷键（系统工具示意）"><i data-icon="keyboard"></i></span>
+            <button data-action="theme" title="切换外观" aria-label="切换外观"><i data-icon="appearance"></i></button>
+            <span class="system-tool" title="保持 Mac 唤醒（系统工具示意）"><i data-icon="coffee"></i></span>
+            <span class="system-tool" title="Finder 扩展（系统工具示意）"><i data-icon="finder"></i></span>
+            <span class="tool-divider"></span>
+            <span class="system-tool" title="退出 Menu Note（系统工具示意）"><i data-icon="power"></i></span>
+        </div>
+    </header>
+    <section class="board-pane" aria-label="待办看板">
+        <header class="board-heading">
+            <div><h1>我的任务</h1><div class="summary"><span data-slot="total"></span><span class="summary-divider"></span><span class="completion-meter" aria-hidden="true"><i data-slot="progress"></i></span><span data-slot="progress-text"></span></div></div>
+            <button class="new-task" data-action="new"><i data-icon="plus"></i><span>新建任务</span></button>
+        </header>
+        <nav class="state-tabs" data-slot="tabs" aria-label="按状态查看"></nav>
+        <div class="lanes" data-slot="lanes"></div>
+        <footer class="board-foot"><span><i class="hint-icon"></i><span class="usage-hint"></span></span><span class="key-hint"><kbd>N</kbd> 新建任务</span>
+            <span class="move-feedback" hidden><span role="status"></span><button type="button" data-undo-move>撤销</button></span>
+        </footer>
+    </section>
+    <section class="note-pane" hidden aria-label="便笺">
+        <h1>便笺</h1>
+        <iframe title="便笺正文及格式工具栏"></iframe>
+    </section>
+    <div data-slot="overlay"></div>
+</template>
+<script>// Symbols share the stroke geometry of Menu Note's window controls.
+const glyphs = {
+    both: '<rect x="2" y="4" width="12" height="12" rx="2"/><rect x="16" y="7" width="5" height="9" rx="1.3"/>',
+    wide: '<rect x="2" y="4" width="18" height="13" rx="2.4"/><path d="M2 7.5h18"/>',
+    compact: '<path d="M2.5 3h16"/><rect x="6" y="6.5" width="12" height="13" rx="2"/><path d="m12 6.5 1.8-2 1.8 2"/>',
+    note: '<path d="M5 3.5h10l3.5 3.8v9.9c0 1-.8 1.8-1.8 1.8H5c-1 0-1.8-.8-1.8-1.8v-12c0-1 .8-1.7 1.8-1.7Z"/><path d="M14.4 3.7v4.5h3.7M6.8 11h7.8m-7.8 3.6h5.8"/>',
+    board: '<rect x="2.5" y="3.4" width="17" height="15" rx="2.5"/><path d="M8.2 4v13.9m5.7-13.9v13.9M5.2 7.3v4m5.8-4v6.5m5.7-6.5v2.5"/>',
+    expand: '<path d="M11.8 4h6v6m0-6L12 9.8M10.2 18h-6v-6m0 6 5.8-5.8"/>',
+    collapse: '<path d="M18 10h-6V4m0 6 6-6M4 12h6v6m0-6-6 6"/>',
+    plus: '<path d="M11 4.8v12.4M4.8 11h12.4"/>',
+    ellipsis: '<g fill="currentColor" stroke="none"><circle cx="4.8" cy="11" r="1.55"/><circle cx="11" cy="11" r="1.55"/><circle cx="17.2" cy="11" r="1.55"/></g>',
+    check: '<path d="m4.6 11.5 4.1 4.1 8.7-9.4"/>',
+    keyboard: '<rect x="2" y="5.5" width="18" height="11.5" rx="2.2"/><path d="M5.5 9h.5m3.5 0h.5m3.5 0h.5m2.5 0h.4m-11.4 4h.5m2.5 0h5.5m2.5 0h.5"/>',
+    appearance: '<circle cx="11" cy="11" r="7.3"/><path fill="currentColor" stroke="none" d="M11 3.7a7.3 7.3 0 0 1 0 14.6Z"/>',
+    coffee: '<path d="M3.6 8.3h10.8v3.6a5.4 5.4 0 0 1-10.8 0Zm10.8 1.2h1.4a2.5 2.5 0 0 1 0 5h-2.3M2.8 19h14.9M6.4 5.6c-.8-1 .8-1.7 0-2.7m4.4 2.7c-.8-1 .8-1.7 0-2.7"/>',
+    finder: '<rect x="3.4" y="3" width="15.2" height="16" rx="3"/><path d="M12 3.3c-.3 4.4-.8 6.7-2.1 8.7m-3.4 1.8q4.5 3.4 9.1-.3M7.4 8.5h.2m7.5 0h.2"/>',
+    power: '<path d="M11 3v7.2m-5.2-4a7.2 7.2 0 1 0 10.4 0"/>',
+    move: '<path d="M11 2.6v16.8m-3-13.8 3-3 3 3m-6 10.8 3 3 3-3M2.6 11h16.8M5.6 8l-3 3 3 3m10.8-6 3 3-3 3"/>',
+    cursor: '<path d="m4 3.5 4.1 15 2.8-6.3 6.7-2.5L4 3.5Z"/>'
+};
+window.icon = name => '<svg viewBox="0 0 22 22" aria-hidden="true" focusable="false">' + (glyphs[name] || '') + '</svg>';
+const allWindows = [...document.querySelectorAll('.window')];
+const layoutButtons = [...document.querySelectorAll('.view-picker button')];
+let lastWindow = allWindows[0];
+function changeLayout(layout) {
+    for (const win of allWindows) {
+        if (layout !== 'both' && win.dataset.window !== layout) win.querySelector('.note-pane iframe')?.contentWindow?.dismissNotePopover?.();
+    }
+    document.body.dataset.layout = layout;
+    for (const button of layoutButtons) button.setAttribute('aria-pressed', String(button.dataset.layout === layout));
+    if (layout !== 'both') lastWindow = allWindows.find(win => win.dataset.window === layout);
+}
+for (const button of layoutButtons) button.addEventListener('click', () => changeLayout(button.dataset.layout));
+
+// Both preview sizes edit the same prototype note.
+const noteStorageKey = 'menu-note.prototype.note.v1';
+const exampleNote = '<p><strong>周二随记</strong></p><p>今天的评审先看菜单栏小窗，单手能完成的操作优先。</p><blockquote>把需要持续跟进的事记到待办看板。</blockquote><p>下次讨论</p><ul><li>第一屏能看到几条任务？</li><li>进行中的任务应该怎样突出？</li></ul>';
+window.noteContent = exampleNote;
+try { window.noteContent = localStorage.getItem(noteStorageKey) ?? exampleNote; } catch { /* In-memory preview when storage is unavailable. */ }
+
+function setWindowTheme(win, theme) {
+    win.dataset.theme = theme;
+    const frameRoot = win.querySelector('.note-pane iframe')?.contentDocument?.documentElement;
+    if (frameRoot) frameRoot.dataset.theme = theme;
+}
+
+function openNote(win) {
+    const frame = win.querySelector('.note-pane iframe');
+    if (frame.hasAttribute('srcdoc')) return;
+    frame.addEventListener('load', () => {
+        const editor = frame.contentDocument?.querySelector('#editor');
+        if (!editor) return;
+        frame.contentDocument.documentElement.dataset.theme = win.dataset.theme;
+        editor.addEventListener('input', () => {
+            window.noteContent = editor.innerHTML;
+            for (const other of allWindows) {
+                if (other === win) continue;
+                const otherEditor = other.querySelector('.note-pane iframe').contentDocument?.querySelector('#editor');
+                if (otherEditor) otherEditor.innerHTML = window.noteContent;
+            }
+            try {
+                localStorage.setItem(noteStorageKey, window.noteContent);
+            } catch {
+                win.querySelector('[data-slot="status"]').textContent = '仅在本次预览保留';
+            }
+        });
+    }, { once: true });
+    frame.srcdoc = '<!doctype html><html lang="zh-CN">' + document.querySelector('#note-editor').innerHTML + '</html>';
+}
+
+function setPage(win, page) {
+    if (page !== 'note') win.querySelector('.note-pane iframe')?.contentWindow?.dismissNotePopover?.();
+    win.querySelector('.board-pane').hidden = page !== 'board';
+    win.querySelector('.note-pane').hidden = page !== 'note';
+    if (page === 'note') openNote(win);
+    for (const button of win.querySelectorAll('.mode-picker button')) button.setAttribute('aria-pressed', String(button.dataset.action === page));
+}
+
+function adaptWindow(win, width) {
+    if (!width) return;
+    const compact = width < 610;
+    win.classList.toggle('is-compact', compact);
+    win.querySelector('.hint-icon').innerHTML = window.icon(compact ? 'cursor' : 'move');
+    win.querySelector('.usage-hint').textContent = compact ? '点任务右侧的 ··· 切换状态' : '拖动卡片可更改状态';
+}
+
+for (const win of allWindows) {
+    const large = win.dataset.window === 'large';
+    win.append(document.querySelector('#surface').content.cloneNode(true));
+    const resize = win.querySelector('[data-action="size"]');
+    resize.title = large ? '收起到菜单栏小窗' : '展开为大窗口';
+    resize.setAttribute('aria-label', resize.title);
+    resize.querySelector('i').innerHTML = window.icon(large ? 'collapse' : 'expand');
+    adaptWindow(win, win.clientWidth);
+    new ResizeObserver(entries => adaptWindow(win, entries[0].contentRect.width)).observe(win);
+    for (const eventName of ['focusin','pointerdown']) win.addEventListener(eventName, () => { lastWindow = win; });
+    win.addEventListener('click', event => {
+        const action = event.target.closest('[data-action]')?.dataset.action;
+        if (action === 'note' || action === 'board') setPage(win, action);
+        if (action === 'theme') setWindowTheme(win, win.dataset.theme === 'light' ? 'dark' : 'light');
+        if (action === 'size') {
+            const other = allWindows.find(candidate => candidate !== win);
+            const page = win.querySelector('.board-pane').hidden ? 'note' : 'board';
+            setPage(other, page);
+            setWindowTheme(other, win.dataset.theme);
+            changeLayout(other.dataset.window);
+            other.querySelector('[data-action="size"]').focus({preventScroll: true});
+            other.scrollIntoView({block: 'nearest'});
+        }
+    });
+}
+for (const node of document.querySelectorAll('[data-icon]')) node.innerHTML = window.icon(node.dataset.icon);
+document.addEventListener('keydown', event => {
+    if (event.repeat || event.isComposing || event.metaKey || event.altKey || event.ctrlKey || event.key.toLowerCase() !== 'n') return;
+    if (event.target.closest('input,textarea,select,[contenteditable=true]') || document.querySelector('[data-slot="overlay"] > :not([inert])')) return;
+    if (lastWindow.querySelector('.board-pane').hidden) return;
+    event.preventDefault();
+    lastWindow.querySelector('[data-action="new"]').click();
+});
+const initialLayout = new URLSearchParams(location.search).get('view');
+if (['both','large','small'].includes(initialLayout)) changeLayout(initialLayout);
+</script>
+<script>(() => {
+    const windows = [...document.querySelectorAll('.window[data-window]')];
+    const storageKey = 'menu-note.prototype.kanban.tasks.v1';
+    const names = { todo: '待办', doing: '进行中', done: '已完成' };
+    const states = Object.keys(names);
+    const seed = [
+        { id: 't1', state: 'todo', title: '整理访谈提纲', note: '把上次访谈遗漏的两个问题补进来。' },
+        { id: 't2', state: 'todo', title: '挑选首页封面', note: '从周末拍的街景里选一张横图。' },
+        { id: 't3', state: 'todo', title: '试试深色配色', note: '检查正文和辅助文字的对比度。' },
+        { id: 't4', state: 'todo', title: '约周五走查', note: '' },
+        { id: 't5', state: 'doing', title: '细化便笺工具栏', note: '先把常用的三个动作放到手边。' },
+        { id: 't6', state: 'doing', title: '画小窗口线框', note: '在 380 像素的宽度下试一下任务列表。' },
+        { id: 't7', state: 'doing', title: '整理灵感截图', note: '把菜单栏交互单独分一组。' },
+        { id: 't8', state: 'done', title: '定下图标线宽', note: '统一到 1.5 pt，再微调转角。' },
+        { id: 't9', state: 'done', title: '归档上周的草图', note: '' }
+    ];
+    let tasks = seed;
+    let storageAvailable = true;
+    const selected = new Map(windows.map(win => [win, 'doing']));
+    const draftKey = 'menu-note.prototype.kanban.new-draft.v1';
+    let newTaskDraft = null;
+    try {
+        const draft = JSON.parse(localStorage.getItem(draftKey));
+        if (draft && typeof draft.title === 'string' && typeof draft.note === 'string' && states.includes(draft.state)) newTaskDraft = draft;
+    } catch { /* The preview can keep a draft in memory when storage is unavailable. */ }
+    const returnFocus = new WeakMap();
+    const slot = (win, name) => win.querySelector('[data-slot="' + name + '"]');
+    let dragged = null;
+    let feedbackTimer;
+    let latestMove = null;
+    let undoTimer;
+    try {
+        const stored = JSON.parse(localStorage.getItem(storageKey));
+        if (Array.isArray(stored) && stored.every(task => task && states.includes(task.state) && ['id', 'title', 'note'].every(key => typeof task[key] === 'string'))) tasks = stored;
+    } catch {
+        storageAvailable = false;
+    }
+
+    function element(tag, className, text) {
+        const node = document.createElement(tag);
+        node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    }
+
+    function iconButton(className, name, label) {
+        const button = element('button', className);
+        button.type = 'button';
+        button.setAttribute('aria-label', label);
+        button.title = label;
+        button.innerHTML = window.icon(name);
+        return button;
+    }
+
+    function stateIcon(state) {
+        const mark = element('span', 'state-icon ' + state);
+        mark.setAttribute('aria-hidden', 'true');
+        return mark;
+    }
+
+    function taskCard(task) {
+        const card = element('article', 'task-card');
+        card.dataset.task = task.id;
+        card.draggable = true;
+        const main = element('button', 'task-main');
+        main.type = 'button';
+        main.setAttribute('aria-label', '编辑任务：' + task.title);
+        main.append(element('span', 'task-title', task.title));
+        if (task.note) main.append(element('span', 'task-note', task.note));
+        const menu = iconButton('task-menu', 'ellipsis', '更改状态：' + task.title);
+        menu.setAttribute('aria-haspopup', 'dialog');
+        card.append(main, menu);
+        return card;
+    }
+
+    function choose(win, state) {
+        selected.set(win, state);
+        for (const tab of slot(win, 'tabs').querySelectorAll('[data-filter]')) {
+            const active = tab.dataset.filter === state;
+            tab.classList.toggle('is-selected', active);
+            tab.setAttribute('aria-pressed', String(active));
+        }
+        for (const lane of slot(win, 'lanes').children) lane.classList.toggle('is-selected', lane.dataset.state === state);
+    }
+
+    function render(win) {
+        const tabs = slot(win, 'tabs');
+        const lanes = slot(win, 'lanes');
+        const scrollPositions = new Map([...lanes.children].map(lane => [lane.dataset.state, lane.querySelector('.task-list').scrollTop]));
+        tabs.replaceChildren();
+        lanes.replaceChildren();
+        for (const state of states) {
+            const group = tasks.filter(task => task.state === state);
+            const tab = element('button', '');
+            tab.type = 'button';
+            tab.dataset.filter = state;
+            tab.append(stateIcon(state), element('span', '', names[state]), element('span', 'count', group.length));
+            tabs.append(tab);
+            const lane = element('section', 'lane');
+            lane.dataset.state = state;
+            lane.setAttribute('aria-label', names[state]);
+            const header = element('div', 'lane-header');
+            const add = iconButton('lane-add', 'plus', '在「' + names[state] + '」新建任务');
+            header.append(stateIcon(state), element('h3', '', names[state]), element('span', 'count', group.length), add);
+            const list = element('div', 'task-list');
+            list.append(...group.map(taskCard));
+            if (!group.length) {
+                const create = element('button', 'empty-add', '新建任务');
+                create.type = 'button';
+                create.setAttribute('aria-label', '在「' + names[state] + '」新建任务');
+                list.append(element('p', 'empty-lane', '暂无' + names[state] + '任务'), create);
+            }
+            lane.append(header, list);
+            lanes.append(lane);
+            list.scrollTop = scrollPositions.get(state) || 0;
+        }
+        const done = tasks.filter(task => task.state === 'done').length;
+        slot(win, 'total').textContent = tasks.length + ' 项任务';
+        slot(win, 'progress-text').textContent = '已完成 ' + done + ' 项';
+        slot(win, 'progress').style.width = (tasks.length ? 100 * done / tasks.length : 0) + '%';
+        choose(win, selected.get(win));
+    }
+
+    function announce(message) {
+        clearTimeout(feedbackTimer);
+        for (const win of windows) slot(win, 'status').textContent = message;
+        feedbackTimer = setTimeout(() => {
+            for (const win of windows) slot(win, 'status').textContent = storageAvailable ? '已保存' : '仅在本次预览保留';
+        }, 2000);
+    }
+
+    function save(message) {
+        try {
+            localStorage.setItem(storageKey, JSON.stringify(tasks));
+            storageAvailable = true;
+        } catch {
+            storageAvailable = false;
+        }
+        windows.forEach(render);
+        announce(storageAvailable ? message : '仅在本次预览保留');
+    }
+
+    function keepNewDraft(draft) {
+        newTaskDraft = draft;
+        try {
+            if (draft) localStorage.setItem(draftKey, JSON.stringify(draft));
+            else localStorage.removeItem(draftKey);
+        } catch { /* Retain the in-memory copy. */ }
+    }
+
+    function setFormBackgroundInert(win, inert) {
+        document.querySelector('.review-bar').inert = inert;
+        for (const other of windows) {
+            if (other !== win) other.inert = inert;
+        }
+        for (const region of win.children) {
+            if (region.dataset.slot !== 'overlay') region.inert = inert;
+        }
+    }
+
+    function close(win, focus = true, discard = false) {
+        const overlay = slot(win, 'overlay');
+        const scrim = overlay.querySelector('.scrim');
+        if (scrim) {
+            if (scrim.inert) return;
+            if (scrim.querySelector('[data-new-task]')) {
+                if (discard) keepNewDraft(null);
+                else if (focus && newTaskDraft) announce('已保留草稿');
+            }
+            scrim.classList.remove('is-open');
+            scrim.inert = true;
+            setFormBackgroundInert(win, false);
+            const fade = scrim.getAnimations().find(animation => animation.transitionProperty === 'opacity');
+            if (fade) {
+                fade.finished.then(() => { if (scrim.inert) scrim.remove(); }, () => {});
+            } else {
+                scrim.remove();
+            }
+        } else {
+            overlay.replaceChildren();
+        }
+        if (focus) {
+            const target = returnFocus.get(win);
+            if (target && target.isConnected) target.focus({ preventScroll: true });
+            else win.querySelector('[data-action="new"]')?.focus({ preventScroll: true });
+        }
+        returnFocus.delete(win);
+    }
+
+    function openForm(win, state, task, trigger) {
+        const overlay = slot(win, 'overlay');
+        returnFocus.set(win, trigger);
+        const scrim = overlay.querySelector('.scrim') || element('div', 'scrim');
+        const form = element('form', 'form-panel');
+        form.setAttribute('role', 'dialog');
+        form.setAttribute('aria-modal', 'true');
+        form.setAttribute('aria-label', task ? '编辑任务' : '新建任务');
+        form.innerHTML = '<h3></h3><label>任务名称<input name="title" required maxlength="120" autocomplete="off" placeholder="要做什么？"></label>' +
+            '<label>备注（选填）<textarea name="note" rows="2" maxlength="1000" placeholder="补充细节"></textarea></label><label>状态<select name="state"></select></label>' +
+            '<div class="form-actions"><button type="button" data-dismiss>取消</button><button class="primary" type="submit"></button></div>';
+        form.querySelector('h3').textContent = task ? '编辑任务' : '新建任务';
+        const titleField = form.elements.title;
+        const initial = task || newTaskDraft || { title: '', note: '', state };
+        titleField.value = initial.title;
+        form.elements.note.value = initial.note;
+        states.forEach(key => form.elements.state.add(new Option(names[key], key)));
+        form.elements.state.value = initial.state;
+        if (!task) {
+            form.dataset.newTask = '';
+            form.addEventListener('input', () => {
+                const { title, note, state } = form.elements;
+                keepNewDraft(title.value.trim() || note.value.trim() ? { title: title.value, note: note.value, state: state.value } : null);
+            });
+            if (newTaskDraft) announce('已恢复草稿');
+        }
+        form.querySelector('[type="submit"]').textContent = task ? '保存' : '添加任务';
+        titleField.addEventListener('input', () => titleField.setCustomValidity(''));
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            if (!titleField.value.trim()) {
+                titleField.setCustomValidity('请输入任务名称');
+                titleField.reportValidity();
+                return;
+            }
+            if (!task) keepNewDraft(null);
+            const id = task?.id || (globalThis.crypto?.randomUUID?.() ?? 't' + Date.now() + Math.random().toString(36).slice(2));
+            const entry = { id, title: titleField.value.trim(), note: form.elements.note.value.trim(), state: form.elements.state.value };
+            const previous = tasks.find(item => item.id === id);
+            if (previous && entry.state === state) entry.state = previous.state;
+            const change = previous ? describeMove(previous, entry.state) : null;
+            tasks = task ? tasks.map(item => item.id === task.id ? entry : item) : [entry, ...tasks];
+            if (!change && win.classList.contains('is-compact')) selected.set(win, entry.state);
+            close(win, false);
+            save(task ? '已保存修改' : '已添加任务');
+            if (change) return showMove(win, change);
+            const card = [...win.querySelectorAll('.task-card')].find(item => item.dataset.task === id);
+            card?.querySelector('.task-main').focus({ preventScroll: true });
+            card?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        });
+        scrim.replaceChildren(form);
+        if (!scrim.isConnected) overlay.replaceChildren(scrim);
+        scrim.inert = false;
+        setFormBackgroundInert(win, true);
+        // Resolve the starting style before transitioning, including when reversing a close.
+        form.getBoundingClientRect();
+        scrim.classList.add('is-open');
+        titleField.focus({ preventScroll: true });
+    }
+
+    function describeMove(task, to) {
+        if (!task || task.state === to) return null;
+        const siblings = tasks.filter(item => item.state === task.state);
+        const index = siblings.findIndex(item => item.id === task.id);
+        const neighbor = siblings[index + 1] || siblings[index - 1];
+        return { id: task.id, from: task.state, to, neighbor: neighbor?.id };
+    }
+
+    function hideMoveFeedback() {
+        latestMove = null;
+        clearTimeout(undoTimer);
+        for (const win of windows) {
+            win.querySelector('.move-feedback').hidden = true;
+            win.querySelector('.board-foot').classList.remove('has-feedback');
+        }
+    }
+
+    function scheduleFeedbackTimeout() {
+        clearTimeout(undoTimer);
+        const held = windows.some(win => win.querySelector('.move-feedback:not([hidden])')?.matches(':hover, :focus-within'));
+        if (!held) undoTimer = setTimeout(hideMoveFeedback, latestMove ? 6000 : 2400);
+    }
+
+    function showMove(win, change, undo = false) {
+        latestMove = undo ? null : change;
+        const message = undo ? '已撤销，任务回到「' + names[change.to] + '」' : '已移至「' + names[change.to] + '」';
+        for (const view of windows) {
+            const bar = view.querySelector('.move-feedback');
+            bar.hidden = false;
+            bar.querySelector('[role="status"]').textContent = message;
+            bar.querySelector('button').hidden = undo;
+            view.querySelector('.board-foot').classList.add('has-feedback');
+            const card = [...view.querySelectorAll('.task-card')].find(item => item.dataset.task === change.id);
+            if (!view.classList.contains('is-compact') && card) {
+                card.classList.add('move-arrival');
+                setTimeout(() => card.classList.remove('move-arrival'), 1000);
+            }
+        }
+        const compact = win.classList.contains('is-compact');
+        const lane = win.querySelector(compact ? '.lane.is-selected' : '.lane[data-state="' + change.to + '"]');
+        const preferred = !compact || selected.get(win) === change.to ? change.id : change.neighbor;
+        const cards = [...lane.querySelectorAll('.task-card')];
+        const next = cards.find(card => card.dataset.task === preferred) || cards[0];
+        const target = next?.querySelector('.task-menu') || lane.querySelector('.empty-add');
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        scheduleFeedbackTimeout();
+    }
+
+    function moveTask(win, task, state, undo = false) {
+        const current = tasks.find(item => item.id === task?.id);
+        if (!current || !states.includes(state)) return;
+        const change = describeMove(current, state);
+        close(win, !change);
+        if (!change) return;
+        tasks = tasks.map(item => item.id === current.id ? { ...item, state } : item);
+        save(storageAvailable ? '已保存' : '仅在本次预览保留');
+        showMove(win, change, undo);
+    }
+
+    function openMenu(win, task, trigger) {
+        const overlay = slot(win, 'overlay');
+        returnFocus.set(win, trigger);
+        const dismiss = element('div', 'menu-dismiss');
+        const menu = element('div', 'menu-panel');
+        menu.setAttribute('role', 'dialog');
+        menu.setAttribute('aria-label', '更改任务状态');
+        menu.append(element('div', 'menu-caption', '移动到'));
+        for (const state of states) {
+            const button = element('button', '');
+            button.type = 'button';
+            button.dataset.move = state;
+            button.setAttribute('aria-pressed', String(state === task.state));
+            button.append(stateIcon(state), element('span', '', names[state]));
+            if (state === task.state) button.insertAdjacentHTML('beforeend', window.icon('check'));
+            button.addEventListener('click', () => moveTask(win, task, state));
+            menu.append(button);
+        }
+        overlay.replaceChildren(dismiss, menu);
+        const parent = overlay.getBoundingClientRect();
+        const anchor = trigger.getBoundingClientRect();
+        const scale = parent.width / overlay.offsetWidth || 1;
+        const right = (anchor.right - parent.left) / scale;
+        const bottom = (anchor.bottom - parent.top) / scale + 4;
+        menu.style.left = Math.max(8, Math.min(right - menu.offsetWidth, overlay.offsetWidth - menu.offsetWidth - 8)) + 'px';
+        const top = bottom + menu.offsetHeight < overlay.offsetHeight - 8 ? bottom : (anchor.top - parent.top) / scale - menu.offsetHeight - 4;
+        menu.style.top = Math.max(8, top) + 'px';
+        menu.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+    }
+
+    function findTask(card) {
+        return tasks.find(task => task.id === card?.dataset.task);
+    }
+
+    function clearDrag() {
+        document.querySelectorAll('.is-dragging,.is-drop-target').forEach(item => item.classList.remove('is-dragging', 'is-drop-target'));
+        dragged = null;
+    }
+
+    for (const win of windows) {
+        render(win);
+        const bar = win.querySelector('.move-feedback');
+        for (const event of ['pointerenter', 'pointerleave', 'focusin', 'focusout']) bar.addEventListener(event, () => queueMicrotask(scheduleFeedbackTimeout));
+        if (!storageAvailable) slot(win, 'status').textContent = '仅在本次预览保留';
+        win.addEventListener('click', event => {
+            const target = event.target;
+            const button = target.closest('button');
+            if (target.closest('[data-dismiss]')) return close(win, true, true);
+            if (target.matches('.scrim,.menu-dismiss')) return close(win);
+            if (!button) return;
+            const current = selected.get(win);
+            if (button.matches('[data-undo-move]') && latestMove) {
+                const task = tasks.find(item => item.id === latestMove.id && item.state === latestMove.to);
+                if (task) moveTask(win, task, latestMove.from, true);
+                else hideMoveFeedback();
+                return;
+            }
+            if (button.matches('[data-filter]')) return choose(win, button.dataset.filter);
+            if (button.matches('[data-action="new"],.lane-add,.empty-add')) {
+                const state = button.closest('.lane')?.dataset.state ?? (win.classList.contains('is-compact') ? current : 'todo');
+                return openForm(win, state, null, button);
+            }
+            const task = findTask(button.closest('.task-card'));
+            if (button.matches('.task-menu') && task) openMenu(win, task, button);
+            if (button.matches('.task-main') && task) openForm(win, task.state, task, button);
+        });
+        win.addEventListener('keydown', event => {
+            const overlay = slot(win, 'overlay');
+            if (!overlay.childElementCount || overlay.firstElementChild.inert) return;
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                close(win);
+            }
+            if (event.key === 'Tab') {
+                const controls = [...overlay.querySelectorAll('button,input,select,textarea')];
+                const first = controls[0];
+                const last = controls.at(-1);
+                if (event.shiftKey && document.activeElement === first || !event.shiftKey && document.activeElement === last) {
+                    event.preventDefault();
+                    (event.shiftKey ? last : first).focus();
+                }
+            }
+        });
+        win.addEventListener('dragstart', event => {
+            const card = event.target.closest('.task-card');
+            if (!card || win.classList.contains('is-compact')) return event.preventDefault();
+            dragged = { id: card.dataset.task, win };
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', dragged.id);
+            card.classList.add('is-dragging');
+        });
+        win.addEventListener('dragover', event => {
+            const lane = event.target.closest('.lane');
+            if (dragged?.win !== win || !lane) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+            for (const item of win.querySelectorAll('.lane')) item.classList.toggle('is-drop-target', item === lane);
+        });
+        win.addEventListener('dragleave', event => {
+            const lane = event.target.closest('.lane');
+            if (lane && !lane.contains(event.relatedTarget)) lane.classList.remove('is-drop-target');
+        });
+        win.addEventListener('drop', event => {
+            const lane = event.target.closest('.lane');
+            if (dragged?.win !== win || !lane) return;
+            event.preventDefault();
+            const task = tasks.find(task => task.id === dragged.id);
+            clearDrag();
+            moveTask(win, task, lane.dataset.state);
+        });
+        win.addEventListener('dragend', clearDrag);
+    }
+})();
+</script>
+</body>
+</html>

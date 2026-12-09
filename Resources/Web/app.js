@@ -15,10 +15,13 @@
     const linkCommandButton = document.querySelector('[data-command="link"]');
     const colorCommandButton = document.querySelector('[data-command="color"]');
     const colorButtons = Array.from(colorPopover.querySelectorAll('[data-color]'));
-    const popoverCloseTimers = new WeakMap();
+    const pageButtons = document.querySelectorAll('.mode-picker button');
+    const notePane = document.querySelector('#note-pane');
+    const boardPane = document.querySelector('#board-pane');
+    let editorRange = null;
+    let statusTimer = null;
     let saveTimer = null;
-    let savedSelection = null;
-    let savedColorSelection = null;
+    let activePopover = null;
 
     const colorMarkers = {
         default: 'rgb(1, 2, 3)',
@@ -40,7 +43,17 @@
     setAwakeEnabled(window.__MENU_NOTE_AWAKE__ === true);
     setFinderExtensionEnabled(window.__MENU_NOTE_FINDER_ENABLED__ === true);
     document.execCommand('styleWithCSS', false, false);
-    requestAnimationFrame(() => focusEditorStart());
+    selectPage(initial.page === 'board' ? 'board' : 'note', false);
+
+    pageButtons.forEach(button => {
+        button.addEventListener('mousedown', event => event.preventDefault());
+        button.addEventListener('click', () => selectPage(button.dataset.page, true));
+    });
+    document.addEventListener('menu-note-status', event => {
+        window.clearTimeout(statusTimer);
+        saveStatusText.textContent = event.detail;
+        statusTimer = window.setTimeout(() => { saveStatusText.textContent = saveTimer ? '保存中' : '已保存'; }, 2000);
+    });
 
     document.querySelectorAll('[data-command]').forEach((button) => {
         button.addEventListener('mousedown', (event) => event.preventDefault());
@@ -59,7 +72,13 @@
         if (event.shiftKey && event.button === 0 && event.target.closest('.todo-row')) event.preventDefault();
     });
     editor.addEventListener('click', handleEditorClick);
-    document.addEventListener('selectionchange', updateToolbarState);
+    document.addEventListener('selectionchange', () => {
+        const selection = window.getSelection();
+        if (!notePane.hidden && selection?.rangeCount && editor.contains(selection.getRangeAt(0).commonAncestorContainer)) {
+            editorRange = selection.getRangeAt(0).cloneRange();
+        }
+        updateToolbarState();
+    });
 
     windowModeButton.addEventListener('mousedown', (event) => event.preventDefault());
     windowModeButton.addEventListener('click', () => bridge?.menuNoteWindowMode?.postMessage(windowModeButton.getAttribute('aria-pressed') !== 'true'));
@@ -82,10 +101,6 @@
             event.preventDefault();
             confirmLink();
         }
-        if (event.key === 'Escape') {
-            event.preventDefault();
-            closeLinkPopover();
-        }
     });
     linkConfirm.addEventListener('click', confirmLink);
     colorButtons.forEach((button) => {
@@ -93,15 +108,21 @@
         button.addEventListener('click', () => applyTextColor(button.dataset.color));
     });
     document.addEventListener('mousedown', (event) => {
-        if (!event.target.closest('#link-popover') && !event.target.closest('[data-command="link"]')) closeFloatingPopover(linkPopover, linkCommandButton);
-        if (!event.target.closest('#color-popover') && !event.target.closest('[data-command="color"]')) closeFloatingPopover(colorPopover, colorCommandButton);
+        if (!event.target.closest('.floating-popover, [data-command="link"], [data-command="color"]')) closeEditorPopover();
     });
     document.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape' || colorPopover.hidden) return;
+        if (event.key !== 'Escape' || !activePopover || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
         event.preventDefault();
-        closeFloatingPopover(colorPopover, colorCommandButton);
-        savedColorSelection = null;
-        editor.focus();
+        closeEditorPopover();
+    });
+    // The editor and board consume Escape first when a dialog or drag is active.
+    window.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+        if (!bridge?.menuNoteDismiss) return;
+        event.preventDefault();
+        if (event.repeat) return;
+        if (saveTimer) flushSave();
+        bridge.menuNoteDismiss.postMessage(true);
     });
 
     function runCommand(command) {
@@ -110,9 +131,9 @@
         } else if (command === 'code') {
             toggleInlineCode();
         } else if (command === 'link') {
-            openLinkPopover();
+            toggleEditorPopover(linkPopover, linkCommandButton);
         } else if (command === 'color') {
-            openColorPopover();
+            toggleEditorPopover(colorPopover, colorCommandButton);
         } else if (command === 'quote') {
             toggleQuote();
         } else {
@@ -135,7 +156,7 @@
         }
         if (event.metaKey && event.key.toLowerCase() === 'k') {
             event.preventDefault();
-            openLinkPopover();
+            toggleEditorPopover(linkPopover, linkCommandButton);
             return;
         }
 
@@ -191,11 +212,19 @@
         const selectedText = selection?.toString().trim() || '';
         const lines = selectedText ? selectedText.split(/\n+/).filter(Boolean) : [''];
         const token = `todo-${Date.now().toString(36)}`;
-        const rows = lines.map((line, index) => todoHTML(escapeHTML(line), false, index === lines.length - 1 ? token : '')).join('');
+        const rows = lines.map(() => todoHTML(false, token)).join('');
         document.execCommand('insertHTML', false, rows);
+        const inserted = [...editor.querySelectorAll(`[data-focus-token="${token}"]`)];
+        inserted.forEach((row, index) => {
+            const text = document.createElement('span');
+            text.className = 'todo-text';
+            text.textContent = lines[index];
+            ensureEditableContent(text);
+            row.append(text);
+            row.removeAttribute('data-focus-token');
+        });
         prepareTodoRows();
-        const target = editor.querySelector(`[data-focus-token="${token}"] .todo-text`);
-        target?.closest('.todo-row')?.removeAttribute('data-focus-token');
+        const target = inserted.at(-1)?.querySelector('.todo-text');
         if (target) placeCaretAtEnd(target);
         contentChanged();
     }
@@ -239,18 +268,19 @@
 
     function createTodoRow(checked) {
         const wrapper = document.createElement('div');
-        wrapper.innerHTML = todoHTML('', checked);
+        wrapper.innerHTML = todoHTML(checked);
         return wrapper.firstElementChild;
     }
 
-    function todoHTML(text, checked, focusToken = '') {
+    function todoHTML(checked, focusToken = '') {
+        // WebKit can move inline text out of a block inserted in a formatted paragraph. Fill the row after the native undoable insertion.
         const token = focusToken ? ` data-focus-token="${focusToken}"` : '';
-        const safeText = text || '<br>';
+        const text = focusToken ? '' : '<span class="todo-text"><br></span>';
         const label = checked ? '标记为未完成' : '标记为已完成';
         return [
             `<div class="todo-row" data-checked="${checked}"${token}>`,
             `<button class="todo-check" type="button" contenteditable="false" role="checkbox" aria-checked="${checked}" aria-label="${label}"></button>`,
-            `<span class="todo-text">${safeText}</span></div>`
+            `${text}</div>`
         ].join('');
     }
 
@@ -302,35 +332,18 @@
         contentChanged();
     }
 
-    function openLinkPopover() {
-        const selection = window.getSelection();
-        if (!selection?.rangeCount || !editor.contains(selection.anchorNode)) {
-            editor.focus();
-            return;
-        }
-        savedSelection = selection.getRangeAt(0).cloneRange();
-        closeFloatingPopover(colorPopover, colorCommandButton, true);
-        savedColorSelection = null;
-        linkInput.value = '';
-        openFloatingPopover(linkPopover, linkCommandButton);
-        requestAnimationFrame(() => linkInput.focus());
-    }
-
     function confirmLink() {
+        if (activePopover?.panel !== linkPopover) return;
+        const range = activePopover.range;
         const rawValue = linkInput.value.trim();
-        if (!rawValue || !savedSelection) {
-            closeLinkPopover();
-            return;
-        }
+        closeEditorPopover();
+        if (!rawValue) return;
         const href = /^https?:\/\//i.test(rawValue) ? rawValue : `https://${rawValue}`;
-        const selection = window.getSelection();
-        selection.removeAllRanges();
-        selection.addRange(savedSelection);
-        if (savedSelection.collapsed) {
+        if (range.collapsed) {
             const anchor = document.createElement('a');
             anchor.href = href;
             anchor.textContent = href;
-            savedSelection.insertNode(anchor);
+            range.insertNode(anchor);
             const afterLink = document.createRange();
             afterLink.setStartAfter(anchor);
             afterLink.collapse(true);
@@ -338,42 +351,16 @@
         } else {
             document.execCommand('createLink', false, href);
         }
-        closeLinkPopover();
-        editor.focus();
         contentChanged();
     }
 
-    function closeLinkPopover() {
-        closeFloatingPopover(linkPopover, linkCommandButton);
-        savedSelection = null;
-        editor.focus();
-    }
-
-    function openColorPopover() {
-        const selection = window.getSelection();
-        if (!selection?.rangeCount || !editor.contains(selection.anchorNode)) {
-            editor.focus();
-            return;
-        }
-        savedColorSelection = selection.getRangeAt(0).cloneRange();
-        closeFloatingPopover(linkPopover, linkCommandButton, true);
-        savedSelection = null;
-        openFloatingPopover(colorPopover, colorCommandButton);
-        updateColorButtons(activeTextColor(selection.anchorNode));
-    }
-
     function applyTextColor(colorName) {
-        if (!savedColorSelection || !colorMarkers[colorName]) return;
-        const selection = window.getSelection();
-        selection.removeAllRanges();
-        selection.addRange(savedColorSelection);
+        if (activePopover?.panel !== colorPopover || !colorMarkers[colorName]) return;
+        closeEditorPopover();
         document.execCommand('styleWithCSS', false, true);
         document.execCommand('foreColor', false, colorMarkers[colorName]);
         document.execCommand('styleWithCSS', false, false);
         normalizeColorSpans();
-        closeFloatingPopover(colorPopover, colorCommandButton);
-        savedColorSelection = null;
-        editor.focus();
         contentChanged();
     }
 
@@ -431,6 +418,7 @@
     }
 
     function scheduleSave() {
+        window.clearTimeout(statusTimer);
         saveStatusText.textContent = '保存中';
         saveStatus.classList.add('saving');
         window.clearTimeout(saveTimer);
@@ -439,6 +427,7 @@
 
     function flushSave() {
         window.clearTimeout(saveTimer);
+        saveTimer = null;
         bridge?.menuNoteSave?.postMessage({ html: editor.innerHTML });
         saveStatusText.textContent = '已保存';
         saveStatus.classList.remove('saving');
@@ -451,29 +440,72 @@
         if (notifyHost) bridge?.menuNoteTheme?.postMessage(theme);
     }
 
-    function openFloatingPopover(popover, trigger) {
-        window.clearTimeout(popoverCloseTimers.get(popover));
-        popover.hidden = false;
-        popover.dataset.open = 'false';
-        trigger.setAttribute('aria-expanded', 'true');
-        requestAnimationFrame(() => {
-            if (!popover.hidden) popover.dataset.open = 'true';
-        });
-    }
-
-    function closeFloatingPopover(popover, trigger, immediate = false) {
-        trigger.setAttribute('aria-expanded', 'false');
-        if (popover.hidden) return;
-        window.clearTimeout(popoverCloseTimers.get(popover));
-        popover.dataset.open = 'false';
-        if (immediate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            popover.hidden = true;
+    function toggleEditorPopover(panel, trigger) {
+        if (activePopover?.panel === panel) {
+            closeEditorPopover();
             return;
         }
-        const timer = window.setTimeout(() => {
-            if (popover.dataset.open !== 'true') popover.hidden = true;
-        }, 170);
-        popoverCloseTimers.set(popover, timer);
+        closeEditorPopover(true);
+        editor.focus({ preventScroll: true });
+        const selection = window.getSelection();
+        if (!selection?.rangeCount || !editor.contains(selection.anchorNode)) return;
+        activePopover = { panel, trigger, range: selection.getRangeAt(0).cloneRange() };
+        const other = panel === linkPopover ? colorPopover : linkPopover;
+        other.hidden = true;
+        panel.hidden = false;
+        panel.inert = false;
+        // Resolve the entry style before activating its transition in the same frame.
+        panel.getBoundingClientRect();
+        panel.dataset.open = 'true';
+        trigger.setAttribute('aria-expanded', 'true');
+        if (panel === linkPopover) {
+            linkInput.value = '';
+            linkInput.focus({ preventScroll: true });
+        } else {
+            updateColorButtons(activeTextColor(selection.anchorNode));
+            colorPopover.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+        }
+    }
+
+    function closeEditorPopover(immediate = false, restoreFocus = true) {
+        if (!activePopover) return;
+        const { panel, trigger, range } = activePopover;
+        activePopover = null;
+        trigger.setAttribute('aria-expanded', 'false');
+        if (restoreFocus && editor.contains(range.commonAncestorContainer)) replaceSelection(range);
+        panel.inert = true;
+        panel.dataset.open = 'false';
+        const fade = !immediate && panel.getAnimations().find(animation => animation.transitionProperty === 'opacity');
+        if (fade) {
+            fade.finished.then(() => { if (panel.inert) panel.hidden = true; }, () => {});
+        } else {
+            panel.hidden = true;
+        }
+    }
+
+    function selectPage(page, fromUser) {
+        const showNote = page === 'note';
+        if (fromUser && page === document.body.dataset.page) return;
+        if (!showNote) {
+            if (activePopover) editorRange = activePopover.range.cloneRange();
+            closeEditorPopover(true, false);
+            if (saveTimer) flushSave();
+        }
+        document.body.dataset.page = page;
+        notePane.hidden = !showNote;
+        boardPane.hidden = showNote;
+        pageButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.page === page)));
+        if (fromUser) bridge?.menuNotePage?.postMessage(page);
+        document.dispatchEvent(new CustomEvent('menu-note-page', { detail: page }));
+        requestAnimationFrame(() => {
+            if (page !== document.body.dataset.page) return;
+            if (showNote) {
+                if (editorRange && editor.contains(editorRange.commonAncestorContainer)) replaceSelection(editorRange);
+                else focusEditorStart();
+            } else {
+                document.querySelector('.mode-picker [data-page="board"]').focus({ preventScroll: true });
+            }
+        });
     }
 
     function setExpanded(expanded) {
@@ -557,7 +589,4 @@
         placeCaretAtStart(editor.firstElementChild || editor);
     }
 
-    function escapeHTML(value) {
-        return value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[character]);
-    }
 })();
